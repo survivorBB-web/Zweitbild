@@ -9,7 +9,7 @@ let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(ok ? 'OK    ' : 'FEHLER', name, info); };
 
 app.whenReady().then(async () => {
-  const saved = clipboard.availableFormats().some((f) => f.startsWith('image/')) ? { image: clipboard.readImage() } : { text: clipboard.readText() };
+  const restore = await require('./clip.js').save();
   const srv = http.createServer((q, r) => {
     const f = path.join(root, path.basename(q.url.split('?')[0]) || 'index.html');
     r.setHeader('content-type', { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' }[path.extname(f)] || 'text/plain');
@@ -47,12 +47,12 @@ app.whenReady().then(async () => {
     const wasLive = await js('instant');
     await js(`say({t:'live',on:true})`); // sonst geht Kopiertes erst mit „Senden“ los
     await until('instant', 2000);
-    clipboard.writeText('Vom PC äöü 1');
+    await clipboard.writeText('Vom PC äöü 1');
     check('Zwischenablage PC → Browser', await until(`window.fake==='Vom PC äöü 1'`, 4000));
     await js(`window.fake='Vom iPad ß 2';document.getElementById('paste').click()`);
     await sleep(1500);
     await js(`say({t:'live',on:${wasLive}})`);
-    check('Zwischenablage Browser → PC', clipboard.readText() === 'Vom iPad ß 2', clipboard.readText());
+    check('Zwischenablage Browser → PC', await clipboard.readText() === 'Vom iPad ß 2', await clipboard.readText());
 
     await js(`say({t:'hello',name:'iPad',w:820,h:1180,d:2})`); // Maße eines iPads mit 11 Zoll
     const before = screen.getAllDisplays().length;
@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
     f = await frames();
     check('Zurück zu Spiegeln, zweiter Bildschirm weg', screen.getAllDisplays().length === before && f.fps > 0 && f.w === d.size.width * s, JSON.stringify(f));
   } catch (e) { check('Durchlauf', false, e.stack); }
-  saved.image ? clipboard.writeImage(saved.image) : clipboard.writeText(saved.text);
+  await restore();
   console.log(failed ? `${failed} Fehler` : 'ALLES OK');
   app.exit(failed ? 1 : 0);
 });

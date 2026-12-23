@@ -20,7 +20,7 @@ Auf dem iPhone erlaubt Safari Vollbild nur für das Bild selbst, die Leiste ist 
 
 PC und Browser finden sich über zwei öffentliche MQTT-Server (EMQX und HiveMQ). Darüber laufen pro Verbindung nur zwei Nachrichten, verschlüsselt mit AES-GCM. Den langen Schlüssel dafür bekommt das Gerät beim Koppeln vom PC. Die Betreiber sehen IP-Adresse und Zeitpunkt, den Inhalt nicht.
 
-**Koppeln per Code:** Der 6-stellige Code gilt nur, solange er im Fenster steht. Beide Seiten weisen mit SPEKE (ISO/IEC 11770-4, Gruppe 14 aus RFC 3526) nach, dass sie ihn kennen, ohne ihn zu senden. Wer den Austausch mitliest, kann den Code nicht ausrechnen. Wer rät, hat höchstens zehn falsche Versuche pro Minute bei einer Million Möglichkeiten.
+**Koppeln per Code:** Der 6-stellige Code gilt nur, solange er im Fenster steht. Beide Seiten weisen mit SPEKE (ISO/IEC 11770-4, Gruppe 14 aus RFC 3526) nach, dass sie ihn kennen, ohne ihn zu senden. Wer den Austausch mitliest, kann den Code nicht ausrechnen. Wer rät, hat höchstens zehn falsche Versuche pro Minute bei einer Million Möglichkeiten. Auch mit dem richtigen Code kommt ein neues Gerät erst nach einem Klick auf „Verbinden“ am PC hinein. Der Code wechselt nach jeder Ablehnung und alle 10 Minuten.
 
 Bild und Zwischenablage gehen danach direkt von Gerät zu Gerät (WebRTC, verschlüsselt). STUN-Server von Cloudflare und Nextcloud helfen, den Weg durch den Router zu finden.
 

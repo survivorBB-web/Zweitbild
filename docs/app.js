@@ -257,6 +257,7 @@ $('home').hidden = device() === 'Browser' || navigator.standalone === true;
 $('help').onclick = showGuide;
 $('retry').onclick = () => connect();
 const wrongCode = {
+  denied: 'Am PC wurde abgelehnt. Dort steht jetzt ein neuer Code.',
   wrong: 'Der Code stimmt nicht. Vergleiche ihn mit dem Fenster am PC.',
   silent: 'Kein PC antwortet. Ist Zweitbild am PC offen und der Code dort zu sehen?',
   offline: 'Kein Internet. Prüfe WLAN oder mobile Daten.',
@@ -274,7 +275,7 @@ $('pair').onsubmit = async (e) => {
   checking = $('code').readOnly = true;
   $('wrong').textContent = 'Wird geprüft …';
   try {
-    const k = await enterCode(code);
+    const k = await enterCode(code, undefined, undefined, () => { $('wrong').textContent = 'Der Code stimmt. Klick jetzt am PC auf „Verbinden“.'; });
     $('wrong').textContent = '';
     localStorage.setItem('key', k);
     remember(k);

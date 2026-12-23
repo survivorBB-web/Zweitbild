@@ -1,5 +1,5 @@
 // Karte schieben und Bildform. Zweitbild vorher mit --remote-debugging-port=9333 starten, dann: electron\electron.exe test\anordnen.js <Datenordner>
-const { app, BrowserWindow, clipboard, screen } = require('electron');
+const { app, BrowserWindow, screen } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'zb-map-')));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -7,7 +7,7 @@ let bad = 0, n = 0;
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'OK    ' : 'FEHLER', name, info); };
 
 app.whenReady().then(async () => {
-  const saved = clipboard.readText();
+  const restore = await require('./clip.js').save();
   const target = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((t) => t.type === 'page');
   const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map();
   await new Promise((r) => { ws.onopen = r; });
@@ -76,7 +76,7 @@ app.whenReady().then(async () => {
   await js("document.querySelector('[data-mode=extend]').click()"); await sleep(500); await idle();
   check('Beim nächsten Erweitern steht er wieder rechts', !!vdd() && beside.rechts(vdd()), JSON.stringify(vdd()));
   await js("document.querySelector('[data-mode=mirror]').click()"); await sleep(500); await idle();
-  clipboard.writeText(saved);
+  await restore();
   console.log(bad ? `${bad} FEHLER` : 'ALLES OK', 'Bilder in', path.join(app.getPath('userData'), '..'));
   app.exit(bad ? 1 : 0);
 }).catch((e) => { console.log('FEHLER', e.stack); app.exit(1); });

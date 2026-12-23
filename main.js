@@ -133,6 +133,16 @@ ipcMain.handle('key', (_e, fresh) => {
   return fs.existsSync(KEY) ? fs.readFileSync(KEY, 'utf8') : '';
 });
 
+// ---- Neues Gerät ----
+ipcMain.handle('allow', async () => {
+  if (win.isMinimized()) win.restore();
+  win.flashFrame(true);
+  const { response } = await dialog.showMessageBox(win, { type: 'question', title: 'Zweitbild', message: 'Neues Gerät verbinden?',
+    detail: 'Jemand hat den richtigen Code eingegeben. Klick nur auf „Verbinden“, wenn du das gerade selbst warst.\n\nDas Gerät sieht danach deinen Bildschirm und die geteilte Zwischenablage, bis du „Alle Geräte abmelden“ wählst.',
+    buttons: ['Verbinden', 'Ablehnen'], defaultId: 1, cancelId: 1, noLink: true, signal: AbortSignal.timeout(60000) });
+  return response === 0;
+});
+
 // ---- Umleitungsserver ----
 let servers = [], serversUntil = 0, warned = false;
 const addUsage = usage.open(path.join(DATA, 'verbrauch.json'));
@@ -171,15 +181,17 @@ ipcMain.handle('usage', (_e, bytes) => {
 ipcMain.on('relay-open', () => shell.openExternal('https://dash.cloudflare.com/?to=/:account/realtime/turn'));
 
 // ---- Zwischenablage ----
-let lastClip = '';
-ipcMain.on('clip', (_e, text) => { lastClip = text; clipboard.writeText(text); });
+// Lesen und Schreiben laufen nacheinander, sonst käme gerade Empfangenes als neu Kopiertes zurück.
+let lastClip = '', clipQueue = Promise.resolve();
+const clip = (job) => (clipQueue = clipQueue.then(job).catch(() => {}));
+ipcMain.on('clip', (_e, text) => clip(async () => { await clipboard.writeText(text); lastClip = text; lastClip = await clipboard.readText(); }));
 function watchClipboard() {
-  lastClip = clipboard.readText();
   // ponytail: Abfrage alle 500 ms, nur Text. Bilder erst, wenn sie gebraucht werden.
-  setInterval(() => {
-    const text = clipboard.readText();
+  const look = () => clip(async () => {
+    const text = await clipboard.readText();
     if (text && text !== lastClip) { lastClip = text; win?.webContents.send('clip', text); }
-  }, 500);
+  }).then(() => setTimeout(look, 500));
+  clip(async () => { lastClip = await clipboard.readText(); }).then(look);
 }
 
 let awake = null;
@@ -194,9 +206,12 @@ else {
   app.whenReady().then(async () => {
     if (fs.existsSync(ON_FLAG)) await extendOff().catch(() => {}); // Rest nach einem Absturz
     session.defaultSession.setDisplayMediaRequestHandler(async (_req, done) => {
-      const want = String(((mode === 'extend' && virtual()) || screen.getPrimaryDisplay()).id);
-      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
-      const video = sources.find((s) => s.display_id === want);
+      let video;
+      for (const end = Date.now() + 5000; !video && Date.now() < end; video || await sleep(200)) { // kurz nach dem Umschalten fehlt der Bildschirm manchmal noch in der Liste
+        const want = String(((mode === 'extend' && virtual()) || screen.getPrimaryDisplay()).id);
+        const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).catch(() => []);
+        video = sources.find((s) => s.display_id === want);
+      }
       done(video ? { video } : {});
     });
     win = new BrowserWindow({

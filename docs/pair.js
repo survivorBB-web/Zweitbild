@@ -30,8 +30,8 @@ const boxKey = async (s) => crypto.subtle.importKey('raw', await derive(s, 'pake
 
 const newCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 
-// PC-Seite: beantwortet Anfragen, solange der Code zu sehen ist. onDone meldet eine geglückte Kopplung.
-async function offerCode(code, key, onDone, open = openLink) {
+// PC-Seite: beantwortet Anfragen, solange der Code zu sehen ist. Den Schlüssel gibt es erst, wenn allow() am PC mit Ja beantwortet ist.
+async function offerCode(code, key, allow, open = openLink) {
   const g = await base(code), waiting = new Map();
   let tries = [], link;
   const onMessage = async (m) => {
@@ -52,19 +52,21 @@ async function offerCode(code, key, onDone, open = openLink) {
       tries.push(Date.now()); // vor dem Prüfen zählen, sonst rutschen gleichzeitige Versuche durch
       if (m.proof !== await proof(w.s)) return void await link.send({ t: 'pair-no', id: m.id });
       tries.pop();
+      await link.send({ t: 'pair-wait', id: m.id });
+      if (!await allow()) return void await link.send({ t: 'pair-no', id: m.id, denied: true });
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const box = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await boxKey(w.s), new TextEncoder().encode(key));
       await link.send({ t: 'pair-key', id: m.id, box: toB64(new Uint8Array([...iv, ...new Uint8Array(box)])) });
-      onDone();
     }
   };
   return (link = await open(LOBBY, (m) => onMessage(m).catch(() => {})));
 }
 
-// Geräte-Seite: liefert den langen Schlüssel oder wirft 'offline', 'silent' (kein PC) oder 'wrong' (Code falsch).
-async function enterCode(code, open = openLink, ms = 8000) {
+// Geräte-Seite: liefert den langen Schlüssel oder wirft 'offline', 'silent' (kein PC), 'wrong' (Code falsch) oder 'denied' (am PC abgelehnt).
+// onWait meldet, dass der Code stimmt und der PC auf das Ja wartet.
+async function enterCode(code, open = openLink, ms = 8000, onWait = () => {}) {
   const g = await base(code), mine = secret(), id = newKey(), x = power(g, mine).toString(16), sessions = [];
-  let link, no = false, isOpen, done;
+  let link, no = '', waiting = false, end = Infinity, isOpen, done;
   const online = new Promise((r) => { isOpen = r; }), result = new Promise((r) => { done = r; });
   const wait = (t) => new Promise((r) => setTimeout(r, t));
   const onMessage = async (m) => {
@@ -74,7 +76,10 @@ async function enterCode(code, open = openLink, ms = 8000) {
       sessions.push(s);
       await link.send({ t: 'pair-ok', id, y: m.y, proof: await proof(s) });
     }
-    if (m.t === 'pair-no') no = true;
+    // Andere PCs, die gerade auch einen Code zeigen, melden „falsch“. Sobald einer den Code bestätigt hat, zählt nur noch dessen Antwort.
+    if (m.t === 'pair-wait' && !waiting && no !== 'denied') { waiting = true; no = ''; end = Date.now() + 65000; onWait(); }
+    if (m.t === 'pair-no' && m.denied) { no = 'denied'; end = 0; }
+    else if (m.t === 'pair-no' && !waiting && !no) { no = 'wrong'; end = Date.now() + 1500; }
     if (m.t === 'pair-key') for (const s of sessions) {
       try {
         const box = fromB64(m.box);
@@ -87,10 +92,11 @@ async function enterCode(code, open = openLink, ms = 8000) {
     link = await open(LOBBY, (m) => onMessage(m).catch(() => {}), (on) => on && isOpen(true));
     if (!await Promise.race([online, wait(8000)])) throw new Error('offline');
     await wait(300); // der zweite Vermittler darf kurz nachkommen
+    end = Date.now() + ms;
     await link.send({ t: 'pair', id, x });
-    const early = (async () => { const end = Date.now() + ms; while (Date.now() < end && !no) await wait(100); if (no) await wait(1500); })();
+    const early = (async () => { while (Date.now() < end) await wait(100); })();
     const key = await Promise.race([result, early]);
-    if (!key) throw new Error(no ? 'wrong' : 'silent');
+    if (!key) throw new Error(no || 'silent');
     return key;
   } finally { link?.close(); }
 }

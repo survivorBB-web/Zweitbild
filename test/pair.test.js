@@ -18,19 +18,33 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const bad of ['0', '1', (P - 1n).toString(16), P.toString(16), 'x', '', null]) assert.throws(() => element(bad));
 
   const key = newKey();
-  let done = 0;
-  const host = await offerCode('123456', key, () => done++, open);
+  let done = 0, ja = true, gemeldet = 0, bedenkzeit = 0;
+  const host = await offerCode('123456', key, async () => { done++; await wait(bedenkzeit); return ja; }, open);
   if (open !== bus) await wait(3000);
   const t = Date.now();
-  assert.equal(await enterCode('123456', open), key);
+  assert.equal(await enterCode('123456', open, 8000, () => gemeldet++), key);
+  assert.equal(gemeldet, 1);
   console.log('richtiger Code:', Date.now() - t, 'ms');
   assert.equal(done, 1);
   assert(!JSON.stringify(log).includes(key) && !JSON.stringify(log).includes('123456'), 'Schlüssel oder Code lief offen über den Kanal');
   await assert.rejects(enterCode('123457', open), /wrong/);
   assert.equal(done, 1);
+  ja = false; // am PC abgelehnt: der Schlüssel geht nie auf den Weg
+  const before = log.length;
+  await assert.rejects(enterCode('123456', open), /denied/);
+  assert.equal(done, 2);
+  assert(!log.slice(before).some((m) => m.t === 'pair-key'));
+  ja = true;
   if (open === bus) {
-    const other = await offerCode('999999', newKey(), () => {}, open); // zweiter PC wartet auf demselben Kanal
+    const other = await offerCode('999999', newKey(), async () => true, open); // zweiter PC wartet auf demselben Kanal
     assert.equal(await enterCode('123456', open), key);
+    bedenkzeit = 2500; // der Klick am PC dauert, der andere PC meldet derweil „falsch“, mal vor und mal nach dem richtigen
+    const spaeter = async (m) => { if (m.t === 'pair-wait') for (const f of ears) f({ t: 'pair-no', id: m.id }); if (m.t === 'pair-y') setTimeout(() => ears.forEach((f) => f({ t: 'pair-no', id: m.id })), 0); };
+    ears.add(spaeter);
+    assert.equal(await enterCode('123456', open), key);
+    ja = false;
+    await assert.rejects(enterCode('123456', open), /denied/);
+    ja = true; bedenkzeit = 0; ears.delete(spaeter);
     other.close();
     for (let i = 0; i < 9; i++) await assert.rejects(enterCode('00000' + i, open, 500), /wrong/);
     await assert.rejects(enterCode('123456', open, 500), /silent/); // nach 10 falschen in einer Minute schweigt der PC

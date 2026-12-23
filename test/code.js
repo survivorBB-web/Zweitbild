@@ -21,11 +21,20 @@ app.whenReady().then(async () => {
 
   await win.loadFile(path.join(__dirname, '..', 'docs', 'index.html'));
   await sleep(2000);
-  const code = await pin();
+  await host('window.fragen = 0; window.antwort = false; allowDevice = async () => { fragen++; return antwort; }; 1'); // statt des Windows-Fensters
+  let code = await pin();
   check('PC zeigt einen 6-stelligen Code', /^\d{6}$/.test(code));
   await type(code === '111111' ? '222222' : '111111');
   await until(`/stimmt nicht/.test(${note})`, 15000);
   check('Falscher Code wird abgelehnt', /stimmt nicht/.test(await js(note)) && !await js(live), await js(note));
+  check('Falscher Code fragt nicht am PC nach', await host('fragen') === 0);
+  await type(code);
+  await until(`/abgelehnt/.test(${note})`, 15000);
+  check('Nein am PC: Gerät bleibt draußen', /abgelehnt/.test(await js(note)) && !await js(live), await js(note));
+  await sleep(1500);
+  check('Danach gilt ein neuer Code', /^\d{6}$/.test(await pin()) && await pin() !== code);
+  code = await pin();
+  await host('antwort = true');
   const t = Date.now();
   await type(code);
   check('Richtiger Code verbindet', await until(live, 30000), `${Date.now() - t} ms`);

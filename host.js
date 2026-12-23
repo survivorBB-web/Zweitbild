@@ -124,13 +124,34 @@ function showGuide(on) {
   $('more').textContent = on ? 'Zurück' : 'Weiteres Gerät';
 }
 
-// Der Code gilt nur, solange er im Fenster steht. Jedes Mal gibt es einen neuen.
+// Der Code gilt nur, solange er im Fenster steht, höchstens 10 Minuten. Jedes Mal gibt es einen neuen.
+const CODE_MS = 600000;
+let codeTimer, asking = false;
+function allowDevice() { return pc.allow(); } // eigene Funktion, damit test/code.js sie ersetzen kann
+// Ein erratener Code reicht nicht: Jedes neue Gerät braucht ein Ja am PC. Nach einem Nein gilt der alte Code nicht mehr.
+async function allow() {
+  if (asking) return false;
+  asking = true;
+  try {
+    const yes = await allowDevice();
+    if (!yes) setTimeout(renewCode, 1000); // erst die Absage verschicken
+    return yes;
+  } finally { asking = false; }
+}
+function renewCode() {
+  if (!offer) return;
+  if (asking) { codeTimer = setTimeout(renewCode, 5000); return; }
+  offer.then((o) => o.close()); offer = null;
+  showCode();
+}
 function showCode() {
   const want = !!key && (!live().length || document.body.classList.contains('adding'));
   if (want === !!offer) return;
+  clearTimeout(codeTimer);
   if (!want) { offer.then((o) => o.close()); offer = null; $('pin').textContent = ''; return; }
   const code = newCode();
-  offer = offerCode(code, key, () => {});
+  offer = offerCode(code, key, allow);
+  codeTimer = setTimeout(renewCode, CODE_MS);
   $('pin').textContent = code.slice(0, 3) + ' ' + code.slice(3);
 }
 
