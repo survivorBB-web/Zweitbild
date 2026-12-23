@@ -44,10 +44,14 @@ app.whenReady().then(async () => {
     check('Spiegeln: Bild in voller Auflösung', f.w === d.size.width * s && f.fps > 0 && p.streuung > 5, JSON.stringify({ ...f, ...p }));
     await shot('spiegeln');
 
+    const wasLive = await js('instant');
+    await js(`say({t:'live',on:true})`); // sonst geht Kopiertes erst mit „Senden“ los
+    await until('instant', 2000);
     clipboard.writeText('Vom PC äöü 1');
     check('Zwischenablage PC → Browser', await until(`window.fake==='Vom PC äöü 1'`, 4000));
-    await js(`window.fake='Vom iPad ß 2';document.getElementById('send').click()`);
+    await js(`window.fake='Vom iPad ß 2';document.getElementById('paste').click()`);
     await sleep(1500);
+    await js(`say({t:'live',on:${wasLive}})`);
     check('Zwischenablage Browser → PC', clipboard.readText() === 'Vom iPad ß 2', clipboard.readText());
 
     await js(`say({t:'hello',name:'iPad',w:820,h:1180,d:2})`); // Maße eines iPads mit 11 Zoll

@@ -50,9 +50,22 @@
   #clips { width: 100%; margin-top: 12px; padding: 12px; border: 1.5px solid var(--light); border-radius: 10px; font-weight: 600; color: var(--main); transition: background .18s; }
   #clips:hover { background: #E7EBF4; }
   #clip h2 { font-size: 16px; font-weight: 650; }
-  #clip-note { margin-top: 4px; min-height: 45px; }
   #clip { flex: 1; min-height: 0; flex-direction: column; }
-  #shared { flex: 1; margin: 12px 0 16px; padding: 12px; resize: none; font: inherit; color: var(--dark); background: #fff; border: 1px solid var(--light); border-radius: 8px; user-select: text; caret-color: var(--main); scrollbar-color: var(--light) transparent; }
+  #live { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 0; text-align: left; font-weight: 600; }
+  #live small { flex: 1; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .switch { flex: none; width: 40px; height: 24px; padding: 3px; border-radius: 12px; background: #7C89AB; transition: background .18s; }
+  .switch::before { content: ''; display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .18s; }
+  [aria-checked=true] .switch { background: var(--main); }
+  [aria-checked=true] .switch::before { transform: translateX(16px); }
+  #shared { flex: none; height: 104px; margin-top: 6px; padding: 10px 12px; resize: none; font: inherit; color: var(--dark); background: #fff; border: 1px solid var(--light); border-radius: 8px; user-select: text; caret-color: var(--main); scrollbar-color: var(--light) transparent; }
+  #clip .primary { margin-top: 10px; }
+  #clip-note { margin-top: 12px; min-height: 23px; font-size: 13px; }
+  #items { flex: 1; min-height: 0; margin: 6px -8px 10px; padding: 0; list-style: none; overflow-y: auto; scrollbar-color: var(--light) transparent; }
+  #items button { display: block; width: 100%; padding: 9px 8px; text-align: left; border-radius: 7px; }
+  #items button:hover { background: #E7EBF4; }
+  #items li + li { border-top: 1px solid #D9DFEC; }
+  #items span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; }
+  #items small { font-size: 13px; color: var(--muted); }
   #shared::placeholder { color: var(--muted); opacity: 1; }
   #shared:focus-visible { outline: 2px solid var(--main); outline-offset: 1px; }
   #add { margin-top: auto; align-self: flex-start; }
@@ -72,7 +85,7 @@
   body.connected.adding #use { display: none; }
   body:not(.clipping) #clip, body.clipping :is(#use, #guide, #more, #net) { display: none; }
   body.clipping #clip { display: flex; }
-  body:not(.clipping) #clip-back { display: none; }
+  body:not(.clipping) #clip-back, body:not(.clipping.items) #clip-clear { display: none; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -117,8 +130,11 @@
   </section>
   <section id="clip" aria-label="Geteilte Zwischenablage">
     <h2>Geteilte Zwischenablage</h2>
-    <p id="clip-note" class="muted"></p>
-    <textarea id="shared" aria-label="Geteilter Text" spellcheck="false" placeholder="Schreib oder kopier hier etwas."></textarea>
+    <button id="live" role="switch" aria-checked="false" title="Live: Am PC kopierter Text wird sofort gesendet, und beim Tippen schreibt das andere Gerät mit."><span>Live</span><small></small><i class="switch"></i></button>
+    <textarea id="shared" aria-label="Text zum Senden" spellcheck="false" placeholder="Text schreiben oder einfügen"></textarea>
+    <button id="send" class="primary" title="Senden: schickt den Text an dein Gerät. Tastatur: Strg+Enter.">Senden</button>
+    <p id="clip-note" role="status" class="muted"></p>
+    <ul id="items" aria-label="Verlauf"></ul>
   </section>
   <section id="relay" aria-label="Verbinden aus anderen Netzen">
     <h2>Verbinden aus anderen Netzen</h2>
@@ -145,11 +161,13 @@
   </section>
   <div id="add" class="links" style="margin-left:0">
     <button id="clip-back">Zurück</button>
+    <button id="clip-clear" title="Verlauf leeren: löscht die Texte auf PC und Gerät.">Verlauf leeren</button>
     <button id="more" class="when-live">Weiteres Gerät</button>
     <button id="net" title="Andere Netze: hilft, wenn „Dieses Netz blockiert die Verbindung“ erscheint.">Andere Netze</button>
   </div>
   <script src="docs/link.js"></script>
   <script src="docs/pair.js"></script>
+  <script src="docs/clips.js"></script>
   <script src="qr.js"></script>
   <script src="arrange.js"></script>
   <script src="host.js"></script>

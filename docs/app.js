@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const video = $('screen'), root = document.documentElement;
-let relay = [], key, pc, dc, run = 0, lastPong = 0, clipFromPc = null, lastText = '', toastTimer, wake;
+let relay = [], key, pc, dc, run = 0, lastPong = 0, clipFromPc = null, toastTimer, wake;
 
 // ---- Anzeige ----
 function panel(title, text, { retry = false, guide = false } = {}) {
@@ -61,6 +61,7 @@ async function attempt(mine) {
       video.play().catch(() => {});
     };
     const c = dc = p.createDataChannel('zweitbild');
+    items.length = 0; // der PC schickt den Verlauf bei jeder Verbindung neu
     c.onmessage = (e) => onMessage(JSON.parse(e.data));
     const ready = new Promise((r) => { c.onopen = r; });
     await p.setLocalDescription(await p.createOffer());
@@ -126,39 +127,63 @@ function onMessage(m) {
       b.disabled = m.busy;
     });
     if (m.error) toast(m.error);
+    instant = !!m.live;
+    drawClips();
   }
-  if (m.t === 'clip' && m.text !== lastText) {
+  if (m.t === 'draft' && $('shared').value !== m.text) $('shared').value = m.text;
+  if (m.t === 'clear') { items.length = 0; drawClips(); }
+  if (m.t === 'clip') {
+    addItem(items, { text: m.text, from: m.mine ? 'Dieses Gerät' : m.from || 'PC', at: m.at || Date.now() });
+    drawClips();
+    if (m.mine || m.old) return;
     clipFromPc = m.text;
-    $('shared').value = m.text;
-    if (root.classList.contains('tools') && !$('clip').hidden) return; // steht schon sichtbar im Feld
+    if (root.classList.contains('tools') && !$('clip').hidden) return; // steht schon sichtbar im Verlauf
     // iOS erlaubt das Schreiben nur bei einer Berührung. Klappt es sofort nicht, übernimmt es der nächste Tipp.
     takeClip().catch(() => toast('Text vom PC: tippen zum Übernehmen', true));
   }
 }
 
 // ---- Zwischenablage ----
+const items = [];
+let instant = false, typing;
+function drawClips() {
+  showItems($('items'), items, (item) => navigator.clipboard.writeText(item.text).then(() => { if (clipFromPc === item.text) clipFromPc = null; toast('Kopiert'); }, () => toast('Kopieren hat nicht geklappt')));
+  $('empty').hidden = items.length > 0;
+  $('clear').hidden = !items.length;
+  $('live').setAttribute('aria-checked', instant);
+  $('live').querySelector('small').textContent = instant ? 'Kopiertes kommt sofort an' : 'Erst „Senden“ schickt den Text';
+}
 async function takeClip() {
   const text = clipFromPc;
   if (text === null) return;
   await navigator.clipboard.writeText(text);
-  lastText = text;
   if (clipFromPc === text) clipFromPc = null;
   toast('Text vom PC übernommen');
 }
 function sendClip(text) {
-  if (!text) return toast('Hier ist kein Text kopiert');
+  if (!text) return toast('Im Feld steht noch nichts');
   if (text.length > MAX_CLIP) return toast('Text ist zu lang');
-  $('shared').value = text;
-  toast(share(text) ? 'An den PC gesendet' : 'Nicht verbunden');
+  clearTimeout(typing);
+  if (!say({ t: 'clip', text })) return toast('Nicht verbunden');
+  $('shared').value = '';
+  if (instant) say({ t: 'draft', text: '' });
+  toast('An den PC gesendet');
 }
-function share(text) {
-  lastText = text;
-  clipFromPc = null;
-  return say({ t: 'clip', text });
+// Eingefügter Text landet im Feld. Nur mit „Live“ geht er sofort los.
+function pasted(text) {
+  if (!text) return toast('Hier ist kein Text kopiert');
+  if (instant) return sendClip(text);
+  $('shared').value = text.slice(0, MAX_CLIP);
+  $('clip').hidden = false;
+  $('clips').setAttribute('aria-expanded', true);
+  tools(true);
 }
-let typing;
 $('shared').maxLength = MAX_CLIP;
-$('shared').oninput = () => { clearTimeout(typing); typing = setTimeout(() => { if ($('shared').value) share($('shared').value); }, 400); };
+$('shared').oninput = () => { clearTimeout(typing); if (instant) typing = setTimeout(() => say({ t: 'draft', text: $('shared').value }), 150); };
+$('send').onclick = () => sendClip($('shared').value);
+$('paste').onclick = () => navigator.clipboard.readText().then(pasted, () => toast('Einfügen wurde nicht erlaubt'));
+$('live').onclick = () => say({ t: 'live', on: !instant });
+$('clear').onclick = () => say({ t: 'clear' });
 const tapClip = () => takeClip().catch(() => toast('Kopieren hat nicht geklappt'));
 
 video.onclick = () => {
@@ -167,16 +192,10 @@ video.onclick = () => {
   else if (clipFromPc !== null) tapClip();
 };
 $('toast').onclick = () => { if (clipFromPc !== null) tapClip(); else $('toast').hidden = true; };
-$('take').onclick = () => {
-  const text = $('shared').value;
-  if (!text) return toast('Hier ist noch kein Text');
-  navigator.clipboard.writeText(text).then(() => { lastText = text; clipFromPc = null; toast('Kopiert'); }, () => toast('Kopieren hat nicht geklappt'));
-};
-$('send').onclick = () => navigator.clipboard.readText().then(sendClip, () => toast('Einfügen wurde nicht erlaubt'));
 document.addEventListener('paste', (e) => {
   if (!root.classList.contains('live') || e.target === $('shared')) return;
   e.preventDefault();
-  sendClip(e.clipboardData.getData('text/plain'));
+  pasted(e.clipboardData.getData('text/plain'));
 });
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => say({ t: 'mode', mode: b.dataset.mode }); });
 $('knob').onclick = () => tools(!root.classList.contains('tools'));

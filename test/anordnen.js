@@ -1,4 +1,4 @@
-// Karte schieben, Bildform, geteilte Zwischenablage. Zweitbild vorher mit --remote-debugging-port=9333 starten, dann: electron\electron.exe test\anordnen.js <Datenordner>
+// Karte schieben und Bildform. Zweitbild vorher mit --remote-debugging-port=9333 starten, dann: electron\electron.exe test\anordnen.js <Datenordner>
 const { app, BrowserWindow, clipboard, screen } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'zb-map-')));
@@ -62,7 +62,6 @@ app.whenReady().then(async () => {
   const size = () => js("video.videoWidth + 'x' + video.videoHeight");
   check('Form passt zur sichtbaren Fläche, kein Rand', await size() === '2360x1592' && await js("video.classList.contains('fill')"), await size());
   await js("$('knob').click()");
-  await js("$('clips').click()");
   await js("$('full').click()");
   check('Vollbild an, Schalter zeigt es', await until(() => js("!!document.fullscreenElement && $('full').getAttribute('aria-checked') === 'true'"), 4000));
   const full = await js("[Math.round(root.clientWidth / 4) * 8, Math.round(root.clientHeight / 4) * 8].map((x, i, a) => Math.round(x * Math.min(1, 2560 / a[0]) / 8) * 8).join('x')");
@@ -72,23 +71,6 @@ app.whenReady().then(async () => {
   check('Vollbild aus, alte Form zurück', await until(async () => await size() === '2360x1592', 25000), await size());
   await idle(); await sleep(400);
 
-  await host("$('clips').click()");
-  await host("$('shared').value = 'Getippt am PC ä'; $('shared').dispatchEvent(new Event('input'))");
-  check('Am PC getippt, steht auf dem Gerät', await until(() => js("$('shared').value === 'Getippt am PC ä'"), 3000));
-  check('  und liegt in der Windows-Zwischenablage', clipboard.readText() === 'Getippt am PC ä');
-  await js("$('take').click()"); await sleep(200);
-  check('  „Kopieren“ legt es in die des Geräts', await js("window.fake === 'Getippt am PC ä'"));
-  await js("$('shared').value = 'Getippt am iPad ß'; $('shared').dispatchEvent(new Event('input'))");
-  check('Am Gerät getippt, steht am PC', await until(() => host("$('shared').value === 'Getippt am iPad ß'"), 3000));
-  await sleep(200);
-  check('  und liegt in der Windows-Zwischenablage', clipboard.readText() === 'Getippt am iPad ß');
-  await js("window.fake = 'Eingefügt'; $('send').click()");
-  check('  „Einfügen“ teilt den Text des Geräts', await until(() => host("$('shared').value === 'Eingefügt'"), 3000));
-  await shot('ablage');
-  fs.writeFileSync(path.join(app.getPath('userData'), '..', 'zb-ipad.png'), (await win.webContents.capturePage()).toPNG());
-  await host("$('clip-back').click()");
-  await js("$('knob').click()"); await sleep(500);
-  fs.writeFileSync(path.join(app.getPath('userData'), '..', 'zb-ipad-zu.png'), (await win.webContents.capturePage()).toPNG());
   await js("document.querySelector('[data-mode=mirror]').click()"); await sleep(500); await idle();
   check('Zurück zu Spiegeln', !vdd());
   await js("document.querySelector('[data-mode=extend]').click()"); await sleep(500); await idle();

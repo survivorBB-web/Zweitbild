@@ -1,7 +1,7 @@
 const PAGE = 'https://survivorbb-web.github.io/Zweitbild/';
 const $ = (id) => document.getElementById(id);
 const peers = new Set(); // { pc, dc, name, size, seen }
-let key, link, offer = null, online = false, stream = null, mode = 'mirror', busy = false, error = '', lastText = '', graceTimer;
+let key, link, offer = null, online = false, stream = null, mode = 'mirror', busy = false, error = '', graceTimer;
 let quality = localStorage.getItem('quality') === 'fast' ? 'fast' : 'sharp';
 
 // Aufnahme und Umschalten nacheinander, damit sie sich nicht gegenseitig die Spur wegnehmen.
@@ -195,7 +195,7 @@ let fitted = '';
 function refit(p) {
   if (mode === 'extend' && live()[0] === p && JSON.stringify(screenSize(p.size)) !== fitted) switchMode('extend', p.size, true);
 }
-const state = () => ({ t: 'state', mode, busy, error });
+const state = () => ({ t: 'state', mode, busy, error, live: instant });
 
 // ---- Geräte ----
 function drop(p) {
@@ -215,6 +215,9 @@ function onPeerMessage(p, m) {
   if (m.t === 'hello') { p.name = String(m.name).slice(0, 20); p.size = m; render(); }
   if (m.t === 'view') { p.size = m; refit(p); }
   if (m.t === 'mode' && (m.mode === 'mirror' || m.mode === 'extend')) switchMode(m.mode, p.size);
+  if (m.t === 'live') setLive(!!m.on);
+  if (m.t === 'clear') clearClips();
+  if (m.t === 'draft' && instant && typeof m.text === 'string' && m.text.length <= MAX_CLIP) setDraft(m.text, p);
   if (m.t === 'clip' && typeof m.text === 'string' && m.text && m.text.length <= MAX_CLIP) {
     pc.setClip(m.text);
     share(m.text, p);
@@ -243,7 +246,7 @@ async function onOffer(m, via) {
     p.dc.onopen = () => {
       clearTimeout(graceTimer);
       p.dc.send(JSON.stringify(state()));
-      if (lastText) p.dc.send(JSON.stringify({ t: 'clip', text: lastText }));
+      [...items].reverse().forEach((item) => p.dc.send(post(item, { old: true })));
       render();
     };
   };
@@ -307,7 +310,7 @@ async function pair(k) {
   g.fillStyle = '#141E36';
   m.forEach((row, y) => row.forEach((on, x) => on && g.fillRect(x + 4, y + 4, 1, 1)));
 }
-async function freshKey() { const k = newKey(); await pc.key(k); return pair(k); }
+async function freshKey() { clearClips(); const k = newKey(); await pc.key(k); return pair(k); }
 
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => switchMode(b.dataset.mode, live()[0]?.size); });
 document.querySelectorAll('[data-quality]').forEach((b) => {
@@ -322,22 +325,60 @@ $('more').onclick = () => showGuide(!document.body.classList.contains('adding'))
 $('fresh').onclick = () => { if (confirm('Alle Geräte abmelden? Jedes Gerät braucht danach wieder einen Code.')) freshKey(); };
 
 // ---- Geteilte Zwischenablage ----
-function share(text, from) {
-  lastText = text;
-  if ($('shared').value !== text) $('shared').value = text;
-  live().forEach((p) => p !== from && p.dc.send(JSON.stringify({ t: 'clip', text })));
+// Der Verlauf lebt nur, solange Zweitbild läuft. Er steht in keiner Datei, weil auch Passwörter darin landen können.
+const items = [];
+let instant = localStorage.getItem('live') === 'an', typed = false, typing;
+const post = (item, extra) => JSON.stringify({ t: 'clip', ...item, ...extra });
+function drawClips() {
+  showItems($('items'), items, (item) => { pc.setClip(item.text); $('clip-note').textContent = 'Kopiert. Einfügen mit Strg+V.'; });
+  document.body.classList.toggle('items', items.length > 0);
+  $('live').setAttribute('aria-checked', instant);
+  $('live').querySelector('small').textContent = instant ? 'Kopierter Text wird sofort gesendet' : 'Gesendet wird erst mit „Senden“';
+  $('clip-note').textContent = items.length ? 'Verlauf: Anklicken kopiert den Text.' : 'Gesendete Texte erscheinen hier.';
 }
-pc.onClip((text) => { if (text.length <= MAX_CLIP) share(text); });
-let typing;
+function share(text, from) {
+  const item = { text, from: from ? from.name || 'Gerät' : 'PC', at: Date.now() };
+  addItem(items, item);
+  live().forEach((p) => p.dc.send(post(item, p === from && { mine: true })));
+  drawClips();
+}
+function setLive(on) {
+  localStorage.setItem('live', (instant = on) ? 'an' : 'aus');
+  drawClips();
+  tell(state());
+}
+function setDraft(text, from) {
+  if ($('shared').value !== text) $('shared').value = text;
+  live().forEach((p) => p !== from && p.dc.send(JSON.stringify({ t: 'draft', text })));
+}
+function clearClips() { items.length = 0; drawClips(); tell({ t: 'clear' }); }
+pc.onClip((text) => {
+  if (text.length > MAX_CLIP) return;
+  if (instant) share(text);
+  else if (!typed) $('shared').value = text; // liegt bereit, geschickt wird es erst mit „Senden“
+});
 $('shared').maxLength = MAX_CLIP;
 $('shared').oninput = () => {
+  typed = !!$('shared').value;
   clearTimeout(typing);
-  typing = setTimeout(() => { const text = $('shared').value; if (text) { pc.setClip(text); share(text); } }, 400);
+  if (instant) typing = setTimeout(() => setDraft($('shared').value), 150);
 };
+function send() {
+  const text = $('shared').value;
+  if (!text) return void ($('clip-note').textContent = 'Im Feld steht noch nichts.');
+  clearTimeout(typing);
+  typed = false;
+  $('shared').value = '';
+  share(text);
+  if (instant) setDraft('');
+}
+$('send').onclick = send;
+$('shared').onkeydown = (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); send(); } };
+$('live').onclick = () => setLive(!instant);
+$('clip-clear').onclick = clearClips;
 function showClip(on) {
   document.body.classList.toggle('clipping', on);
-  $('clip-note').textContent = `Was hier steht, haben PC und ${live().map((p) => p.name || 'Gerät').join(', ')} gemeinsam. Am PC liegt es schon bereit, einfügen mit Strg+V.`;
-  if (on) $('shared').focus();
+  if (on) { drawClips(); $('shared').focus(); }
 }
 $('clips').onclick = () => showClip(true);
 $('clip-back').onclick = () => showClip(false);
