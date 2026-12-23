@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob: mediastream:; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Zweitbild</title>
+<meta name="apple-mobile-web-app-title" content="Zweitbild">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0B111F">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <video id="screen" muted playsinline autoplay disablepictureinpicture></video>
+
+  <main id="panel">
+    <h1 id="title">Verbinde mit deinem PC</h1>
+    <p id="text" role="status">Einen Moment.</p>
+    <button id="retry" class="primary" hidden>Erneut verbinden</button>
+    <button id="help" class="quiet" hidden>Anleitung ansehen</button>
+    <div id="guide" hidden>
+      <ol>
+        <li><strong>Zweitbild auf den Windows-PC laden</strong>
+          <a id="download" class="primary" href="https://github.com/survivorBB-web/Zweitbild/releases/latest/download/Zweitbild-PC.zip">Für Windows laden</a>
+          <span id="address">Öffne dafür am PC diese Adresse:<b>survivorbb-web.github.io/Zweitbild</b></span></li>
+        <li><strong>Am PC entpacken und starten</strong>
+          Rechtsklick auf die ZIP-Datei, „Alle extrahieren“, dann „Zweitbild“ öffnen. Warnt Windows, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.</li>
+        <li><strong>Code mit iPhone oder iPad scannen</strong>
+          Der Code steht im Fenster am PC. Halte die Kamera darauf und tippe auf den Link. Das Bild erscheint von selbst.</li>
+      </ol>
+      <details>
+        <summary>Scannen klappt nicht?</summary>
+        <form id="pair">
+          <label for="code">Kopplungslink vom PC einfügen</label>
+          <input id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+          <button class="primary">Verbinden</button>
+          <p id="wrong" role="alert"></p>
+        </form>
+      </details>
+    </div>
+  </main>
+
+  <button id="toast" aria-live="polite" hidden></button>
+
+  <nav id="bar" inert>
+    <div class="modes" role="group" aria-label="Bildschirm">
+      <button data-mode="mirror" title="Spiegeln: zeigt den Hauptbildschirm deines PCs.">Spiegeln</button>
+      <button data-mode="extend" title="Erweitern: dieses Gerät wird ein zusätzlicher Bildschirm für den PC.">Erweitern</button>
+    </div>
+    <button id="send" title="Text an PC: legt den kopierten Text dieses Geräts in die Zwischenablage des PCs. Tastatur: Cmd+V oder Strg+V.">Text an PC</button>
+  </nav>
+
+  <script src="link.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

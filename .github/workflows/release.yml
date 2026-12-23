@@ -1,0 +1,21 @@
+# Neue Version: Tag v1.2.3 hochladen. GitHub packt dann die ZIP-Datei und legt sie unter Releases ab.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download v41.3.0 -R electron/electron -p electron-v41.3.0-win32-x64.zip -O electron.zip
+          if ((Get-FileHash electron.zip).Hash -ne '08b60e4af9f39809b8e99f14036a5d150871f5e8e25e02c957c2a0f54eccd10d') { throw 'Prüfsumme von Electron stimmt nicht' }
+          Expand-Archive electron.zip electron
+          ./build.ps1
+          gh release create $env:GITHUB_REF_NAME build/Zweitbild-PC.zip --title "Zweitbild $env:GITHUB_REF_NAME" --notes "ZIP-Datei laden, entpacken, Zweitbild starten. Anleitung: https://survivorbb-web.github.io/Zweitbild/"
