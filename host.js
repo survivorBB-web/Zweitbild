@@ -90,9 +90,12 @@ function onPeerMessage(p, m) {
   }
 }
 
+function relayServers() { return pc.relay(); } // eigene Funktion, damit test/umleitung.js sie ersetzen kann
+
 async function onOffer(m, via) {
   if (m.t !== 'offer') return;
-  const p = { pc: new RTCPeerConnection({ iceServers: ICE }), seen: Date.now() };
+  const relay = await relayServers();
+  const p = { pc: new RTCPeerConnection({ iceServers: [...ICE, ...relay] }), seen: Date.now() };
   peers.add(p);
   p.pc.ondatachannel = (e) => {
     p.dc = e.channel;
@@ -115,7 +118,8 @@ async function onOffer(m, via) {
     await p.sender.replaceTrack(stream?.getVideoTracks()[0] || null);
     await p.pc.setLocalDescription(await p.pc.createAnswer());
     await gathered(p.pc);
-    await via.send({ t: 'answer', id: m.id, sdp: p.pc.localDescription.sdp });
+    // Das Gerät nutzt die Umleitung beim zweiten Versuch auch selbst, falls die vom PC allein nicht reicht.
+    await via.send({ t: 'answer', id: m.id, sdp: p.pc.localDescription.sdp, relay });
     const params = p.sender.getParameters();
     params.degradationPreference = 'maintain-resolution';
     params.encodings[0].maxBitrate = 12e6;
@@ -151,5 +155,27 @@ $('copy').onclick = () => {
 $('fresh').onclick = () => { if (confirm('Alle Geräte trennen und einen neuen Code erzeugen? Der alte Link funktioniert dann nicht mehr.')) freshKey(); };
 pc.onClip((text) => { if (text.length <= MAX_CLIP) { lastText = text; tell({ t: 'clip', text }); } });
 
+// ---- Umleitung einrichten ----
+async function showRelay(on) {
+  document.body.classList.toggle('relaying', on);
+  document.body.classList.toggle('relay-on', await pc.relayOn());
+  $('net').textContent = on ? 'Zurück' : 'Andere Netze';
+  $('relay-note').textContent = '';
+}
+$('net').onclick = () => showRelay(!document.body.classList.contains('relaying'));
+$('cloudflare').onclick = () => pc.openCloudflare();
+$('relay-off').onclick = async () => { await pc.setRelay(null); showRelay(true); };
+$('relay-form').onsubmit = async (e) => {
+  e.preventDefault();
+  $('relay-save').disabled = true;
+  $('relay-note').textContent = 'Wird geprüft …';
+  const wrong = await pc.setRelay({ id: $('relay-id').value.trim(), secret: $('relay-secret').value.trim() });
+  $('relay-save').disabled = false;
+  if (wrong) return void ($('relay-note').textContent = wrong);
+  e.target.reset();
+  showRelay(true);
+};
+
 render();
+pc.relay(); // Zugangsdaten schon holen, damit das erste Gerät nicht darauf wartet
 pc.key().then((k) => (validKey(k) ? pair(k) : freshKey()));

@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const video = $('screen'), root = document.documentElement;
-let key, pc, dc, run = 0, lastPong = 0, clipFromPc = null, lastText = '', barTimer, toastTimer, wake;
+let relay = [], key, pc, dc, run = 0, lastPong = 0, clipFromPc = null, lastText = '', barTimer, toastTimer, wake;
 
 // ---- Anzeige ----
 function panel(title, text, { retry = false, guide = false } = {}) {
@@ -42,7 +42,7 @@ async function attempt(mine) {
   const open = new Promise((r) => { isOpen = r; });
   const id = newKey();
   hangUp();
-  const p = pc = new RTCPeerConnection({ iceServers: ICE });
+  const p = pc = new RTCPeerConnection({ iceServers: [...ICE, ...relay] });
   try {
     link = await openLink(key, (m) => { if (m.t === 'answer' && m.id === id) gotAnswer(m); }, (on) => on && isOpen());
     const tr = p.addTransceiver('video', { direction: 'recvonly' });
@@ -61,7 +61,8 @@ async function attempt(mine) {
     await p.setLocalDescription(await p.createOffer());
     await Promise.all([gathered(p), within(open, 8000, 'offline')]);
     await link.send({ t: 'offer', id, sdp: p.localDescription.sdp });
-    const { sdp } = await within(answer, 9000, 'silent');
+    const { sdp, relay: servers } = await within(answer, 9000, 'silent');
+    relay = servers || []; // fehlt bei einer älteren PC-App
     await p.setRemoteDescription({ type: 'answer', sdp });
     await within(ready, 12000, 'blocked');
     if (mine !== run) return;
@@ -77,7 +78,8 @@ async function attempt(mine) {
 const problems = {
   offline: ['Kein Internet', 'Die Vermittlung ist nicht erreichbar. Prüfe WLAN oder mobile Daten.'],
   silent: ['Dein PC antwortet nicht', 'Läuft Zweitbild auf dem PC, und ist er mit dem Internet verbunden? Nach „Neuer Code“ musst du neu scannen.'],
-  blocked: ['Dieses Netz blockiert die Verbindung', 'Dein PC ist erreichbar, aber der direkte Weg dorthin nicht. Wechsle auf einem der Geräte zwischen WLAN und mobilen Daten.'],
+  blocked: ['Dieses Netz blockiert die Verbindung', 'Klick am PC in Zweitbild auf „Andere Netze“ und richte die Umleitung ein. Oder verbinde PC und Gerät mit demselben WLAN.'],
+  stuck: ['Dieses Netz blockiert die Verbindung', 'Auch die Umleitung kommt hier nicht durch. Wechsle auf diesem Gerät zwischen WLAN und mobilen Daten.'],
 };
 
 async function connect() {
@@ -90,6 +92,7 @@ async function connect() {
     if (mine !== run) return;
   }
   hangUp();
+  if (reason === 'blocked' && relay.length) reason = 'stuck';
   panel(...(problems[reason] || ['Verbindung fehlgeschlagen', reason]), { retry: true });
 }
 

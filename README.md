@@ -20,7 +20,7 @@ PC und Browser finden sich über zwei öffentliche MQTT-Server (EMQX und HiveMQ)
 
 Bild und Zwischenablage gehen danach direkt von Gerät zu Gerät (WebRTC, verschlüsselt). STUN-Server von Cloudflare und Nextcloud helfen, den Weg durch den Router zu finden.
 
-**Grenze:** Lassen beide Netze keinen direkten Weg zu, zeigt die App „Dieses Netz blockiert die Verbindung“. Dagegen hilft nur ein Umleitungsserver (TURN), der ist nicht eingebaut.
+**Umleitung:** Manche Netze lassen keinen direkten Weg zu, zum Beispiel Handy-Hotspots. Die App zeigt dann „Dieses Netz blockiert die Verbindung“. Dagegen hilft ein Umleitungsserver (TURN) von Cloudflare mit eigenem Konto: am PC auf „Andere Netze“ klicken und dort Key ID und Secret eintragen. Beides bleibt auf dem PC, von Windows verschlüsselt. Geräte bekommen nur Zugangsdaten, die nach 24 Stunden verfallen. Cloudflare sieht das Bild nicht, es bleibt von Gerät zu Gerät verschlüsselt. [1.000 GB im Monat sind frei, danach 0,05 $ je GB](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) (Stand Dezember 2026).
 
 **Wer den Link hat, sieht den Bildschirm.** „Neuer Code“ am PC trennt alle Geräte und macht den alten Link ungültig.
 
@@ -33,4 +33,4 @@ Bild und Zwischenablage gehen danach direkt von Gerät zu Gerät (WebRTC, versch
 
 [Electron](https://github.com/electron/electron/releases) 41.3.0 nach `electron\` entpacken und mit `electron\electron.exe .` starten. `build.ps1` packt die ZIP-Datei. Ein Tag wie `v1.1.0` auf GitHub baut und veröffentlicht sie automatisch.
 
-Prüfen: Zweitbild starten, dann `electron\electron.exe test\e2e.js`. Der Durchlauf verbindet sich wie ein echtes Gerät und testet Schlüssel, Spiegeln, Erweitern und Zwischenablage.
+Prüfen: Zweitbild starten, dann `electron\electron.exe test\e2e.js`. Der Durchlauf verbindet sich wie ein echtes Gerät und testet Schlüssel, Spiegeln, Erweitern und Zwischenablage. Die Umleitung prüfen `node test\relay.test.js` und, mit einem eigenen kleinen TURN-Server, `test\umleitung.js` (Zweitbild dafür mit `--remote-debugging-port=9333` starten).

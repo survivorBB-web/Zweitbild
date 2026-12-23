@@ -35,6 +35,18 @@
   #use h2 { font-size: 16px; font-weight: 650; margin-top: 24px; }
   #use p { margin-top: 4px; }
   #add { margin-top: auto; align-self: flex-start; }
+  #relay h2 { font-size: 16px; font-weight: 650; }
+  #relay > p { margin-top: 4px; }
+  #relay ol { margin-top: 18px; }
+  #relay label { display: block; margin-top: 10px; font-weight: 600; }
+  #relay input { display: block; width: 100%; margin-top: 4px; padding: 9px 11px; font: inherit; color: var(--dark); background: #fff; border: 1px solid var(--light); border-radius: 7px; user-select: text; }
+  #relay input:focus-visible { outline: 2px solid var(--main); outline-offset: 1px; }
+  .link { padding: 0; color: var(--main); text-decoration: underline; text-decoration-color: var(--light); text-underline-offset: 4px; }
+  .primary { margin-top: 14px; padding: 10px 18px; border-radius: 7px; font-weight: 600; background: var(--main); color: #fff; }
+  .primary:hover { background: #2B4175; }
+  .primary:disabled { opacity: .55; cursor: progress; }
+  #relay-note { min-height: 44px; margin-top: 10px; color: #96322C; }
+  body:not(.relaying) #relay, body.relaying :is(#guide, #use, #more), body.relay-on #relay-setup, body:not(.relay-on) #relay-ready { display: none; }
   body:not(.connected) .when-live, body.connected:not(.adding) #guide { display: none; }
   body.connected.adding #use { display: none; }
 </style>
@@ -68,7 +80,31 @@
     <h2>Nächstes Mal schneller</h2>
     <p class="muted">Tippe in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Danach öffnest du Zweitbild dort wie eine App, ohne Code.</p>
   </section>
-  <div id="add" class="links when-live" style="margin-left:0"><button id="more">Weiteres Gerät verbinden</button></div>
+  <section id="relay" aria-label="Verbinden aus anderen Netzen">
+    <h2>Verbinden aus anderen Netzen</h2>
+    <p class="muted">Manche Netze lassen keinen direkten Weg zu, zum Beispiel Handy-Hotspots. Dann leitet Cloudflare das verschlüsselte Bild weiter.</p>
+    <div id="relay-setup">
+      <ol>
+        <li><button id="cloudflare" class="link">Cloudflare öffnen</button> und anmelden oder ein Konto anlegen.</li>
+        <li>Unter „Realtime“, „TURN Server“ einen Schlüssel anlegen.</li>
+        <li>Die beiden Werte hier einfügen. Sie bleiben auf diesem PC.</li>
+      </ol>
+      <form id="relay-form" style="padding-left:36px">
+        <label>Key ID <input id="relay-id" autocomplete="off" spellcheck="false"></label>
+        <label>Secret <input id="relay-secret" type="password" autocomplete="off"></label>
+        <button id="relay-save" class="primary">Prüfen und speichern</button>
+        <p id="relay-note" role="status"></p>
+      </form>
+    </div>
+    <div id="relay-ready">
+      <p style="margin-top:18px"><b>Die Umleitung ist eingerichtet.</b> Zweitbild nutzt sie nur, wenn der direkte Weg nicht geht.</p>
+      <div class="links" style="margin-left:0"><button id="relay-off">Umleitung entfernen</button></div>
+    </div>
+  </section>
+  <div id="add" class="links" style="margin-left:0">
+    <button id="more" class="when-live">Weiteres Gerät verbinden</button>
+    <button id="net" title="Andere Netze: hilft, wenn „Dieses Netz blockiert die Verbindung“ erscheint.">Andere Netze</button>
+  </div>
   <script src="docs/link.js"></script>
   <script src="qr.js"></script>
   <script src="host.js"></script>

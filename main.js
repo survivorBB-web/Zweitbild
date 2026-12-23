@@ -1,13 +1,15 @@
-const { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, powerSaveBlocker, screen, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, net, powerSaveBlocker, safeStorage, screen, session, shell } = require('electron');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const fs = require('node:fs');
 const path = require('node:path');
+const relay = require('./relay.js');
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DATA = app.isPackaged ? app.getPath('userData') : path.join(__dirname, 'data'); // bleibt beim Update erhalten
 const KEY = path.join(DATA, 'schluessel.txt');
+const RELAY = path.join(DATA, 'umleitung'); // von Windows für dieses Benutzerkonto verschlüsselt
 const ON_FLAG = path.join(DATA, 'erweitern-an');
 const VDD_XML = 'C:\\VirtualDisplayDriver\\vdd_settings.xml';
 const SYS = path.join(process.env.SystemRoot, 'System32');
@@ -88,6 +90,31 @@ ipcMain.handle('key', (_e, fresh) => {
   }
   return fs.existsSync(KEY) ? fs.readFileSync(KEY, 'utf8') : '';
 });
+
+// ---- Umleitungsserver ----
+let servers = [], serversUntil = 0;
+async function relayServers() {
+  if (Date.now() < serversUntil || !fs.existsSync(RELAY)) return servers;
+  try {
+    servers = await relay.fetchServers(net.fetch, JSON.parse(safeStorage.decryptString(fs.readFileSync(RELAY))));
+    serversUntil = Date.now() + relay.TTL * 500; // nach der halben Laufzeit neue holen
+  } catch (e) { console.error('Umleitung:', e.message); servers = []; } // dann eben nur der direkte Weg
+  return servers;
+}
+ipcMain.handle('relay', () => relayServers());
+ipcMain.handle('relay-on', () => fs.existsSync(RELAY));
+ipcMain.handle('relay-set', async (_e, values) => {
+  if (!values) { fs.rmSync(RELAY, { force: true }); servers = []; serversUntil = 0; return ''; }
+  const wrong = relay.check(values);
+  if (wrong) return wrong;
+  try {
+    const fresh = await relay.fetchServers(net.fetch, values);
+    fs.writeFileSync(RELAY, safeStorage.encryptString(JSON.stringify({ id: values.id, secret: values.secret })));
+    servers = fresh; serversUntil = Date.now() + relay.TTL * 500;
+    return '';
+  } catch (e) { return e.message; }
+});
+ipcMain.on('relay-open', () => shell.openExternal('https://dash.cloudflare.com/?to=/:account/realtime/turn'));
 
 // ---- Zwischenablage ----
 let lastClip = '';
