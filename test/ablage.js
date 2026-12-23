@@ -7,7 +7,7 @@ let bad = 0, n = 0;
 const check = (name, ok, info = '') => { if (!ok) bad++; console.log(ok ? 'OK    ' : 'FEHLER', name, info); };
 
 app.whenReady().then(async () => {
-  const saved = clipboard.readText();
+  const saved = clipboard.availableFormats().some((f) => f.startsWith('image/')) ? { image: clipboard.readImage() } : { text: clipboard.readText() };
   const target = (await (await fetch('http://127.0.0.1:9333/json')).json()).find((t) => t.type === 'page');
   const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map();
   await new Promise((r) => { ws.onopen = r; });
@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
   await js("$('clear').click()");
   check('Verlauf leeren wirkt auf beiden Seiten', await until(async () => await js('items.length') === 0 && await host('items.length') === 0));
   await host(`setLive(${was}); $('clip-back').click()`);
-  clipboard.writeText(saved);
+  saved.image ? clipboard.writeImage(saved.image) : clipboard.writeText(saved.text);
   console.log(bad ? `${bad} FEHLER` : 'ALLES OK');
   app.exit(bad ? 1 : 0);
 }).catch((e) => { console.log('FEHLER', e.stack); app.exit(1); });
