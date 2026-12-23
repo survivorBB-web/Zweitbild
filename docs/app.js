@@ -25,7 +25,11 @@ function tools(show) {
   if (show) barTimer = setTimeout(() => tools(false), 6000);
 }
 
-const showGuide = () => panel('Dein iPhone oder iPad als Bildschirm für den PC', 'In drei Schritten verbunden. Das machst du nur einmal.', { guide: true });
+const onPc = /Windows/.test(navigator.userAgent);
+const showGuide = () => {
+  if (onPc) panel('Dein iPhone oder iPad als Bildschirm für den PC', 'In drei Schritten verbunden. Das machst du nur einmal.', { guide: true });
+  else panel('Mit dem PC verbinden', 'Der Code steht am PC im Fenster von Zweitbild. Du brauchst ihn nur einmal.', { guide: true });
+};
 
 // ---- Verbindung ----
 const within = (promise, ms, reason) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error(reason)), ms))]);
@@ -68,7 +72,7 @@ async function attempt(mine) {
     if (mine !== run) return;
     c.onclose = () => connect();
     lastPong = Date.now();
-    say({ t: 'hello', name: device(), w: screen.width, h: screen.height });
+    say({ t: 'hello', name: device(), w: screen.width, h: screen.height, d: devicePixelRatio });
     root.classList.add('live');
     tools(true);
     stayAwake();
@@ -77,7 +81,7 @@ async function attempt(mine) {
 
 const problems = {
   offline: ['Kein Internet', 'Die Vermittlung ist nicht erreichbar. Prüfe WLAN oder mobile Daten.'],
-  silent: ['Dein PC antwortet nicht', 'Läuft Zweitbild auf dem PC, und ist er mit dem Internet verbunden? Nach „Neuer Code“ musst du neu scannen.'],
+  silent: ['Dein PC antwortet nicht', 'Läuft Zweitbild auf dem PC, und ist er mit dem Internet verbunden? Hast du am PC alle Geräte abgemeldet, gib einen neuen Code ein.'],
   blocked: ['Dieses Netz blockiert die Verbindung', 'Klick am PC in Zweitbild auf „Andere Netze“ und richte die Umleitung ein. Oder verbinde PC und Gerät mit demselben WLAN.'],
   stuck: ['Dieses Netz blockiert die Verbindung', 'Auch die Umleitung kommt hier nicht durch. Wechsle auf diesem Gerät zwischen WLAN und mobilen Daten.'],
 };
@@ -161,20 +165,63 @@ document.addEventListener('paste', (e) => {
 });
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { tools(true); say({ t: 'mode', mode: b.dataset.mode }); }; });
 
+// ---- Vollbild ----
+// iPad: die ganze Seite. iPhone: Safari erlaubt dort nur das Bild selbst.
+const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+const fullNow = () => document.fullscreenElement || document.webkitFullscreenElement;
+$('full').hidden = !enter && !video.webkitEnterFullscreen;
+$('full').onclick = async () => {
+  try {
+    if (fullNow()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else if (enter) await enter.call(root);
+    else video.webkitEnterFullscreen();
+  } catch { toast('Vollbild geht hier nicht'); }
+};
+for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, () => { $('full').setAttribute('aria-pressed', !!fullNow()); tools(false); });
+video.addEventListener('webkitendfullscreen', () => video.play().catch(() => {}));
+
 // ---- Start ----
-const keyFrom = (s) => { const k = s.trim().split('#').pop(); return validKey(k) ? k : ''; };
-document.documentElement.classList.toggle('on-pc', /Windows/.test(navigator.userAgent));
+root.classList.toggle('on-pc', onPc);
+$('install').open = onPc;
+$('home').hidden = device() === 'Browser' || navigator.standalone === true;
 $('help').onclick = showGuide;
 $('retry').onclick = () => connect();
-$('pair').onsubmit = (e) => {
-  e.preventDefault();
-  const k = keyFrom($('code').value);
-  if (!k) return void ($('wrong').textContent = 'Das ist kein Kopplungslink. Kopiere ihn auf dem PC mit „Link kopieren“.');
-  location.hash = k; // bleibt in der Adresse, damit das Symbol auf dem Home-Bildschirm ihn mitnimmt
+const wrongCode = {
+  wrong: 'Der Code stimmt nicht. Vergleiche ihn mit dem Fenster am PC.',
+  silent: 'Kein PC antwortet. Ist Zweitbild am PC offen und der Code dort zu sehen?',
+  offline: 'Kein Internet. Prüfe WLAN oder mobile Daten.',
 };
+let checking = false;
+$('code').oninput = () => {
+  const d = $('code').value.replace(/\D/g, '').slice(0, 6);
+  $('code').value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d;
+  if (d.length === 6) $('pair').requestSubmit();
+};
+$('pair').onsubmit = async (e) => {
+  e.preventDefault();
+  const code = $('code').value.replace(/\D/g, '');
+  if (code.length !== 6 || checking) return;
+  checking = $('code').readOnly = true;
+  $('wrong').textContent = 'Wird geprüft …';
+  try {
+    const k = await enterCode(code);
+    $('wrong').textContent = '';
+    localStorage.setItem('key', k);
+    remember(k);
+    history.replaceState(null, '', '#' + k);
+    start();
+  } catch (e) { $('wrong').textContent = wrongCode[e.message] || 'Das hat nicht geklappt. Versuch es noch einmal.'; }
+  checking = $('code').readOnly = false;
+  $('code').value = '';
+};
+// Links mit Schlüssel (bis Version 1.2) gelten weiter, aber nur beim ersten Öffnen.
+// Sonst würde ein altes Symbol auf dem Home-Bildschirm einen später eingegebenen Code überstimmen.
+const used = () => JSON.parse(localStorage.getItem('used') || '[]');
+const remember = (k) => localStorage.setItem('used', JSON.stringify([...used().filter((u) => u !== k), k].slice(-20)));
 function start() {
-  key = keyFrom(location.hash) || localStorage.getItem('key') || '';
-  if (key) localStorage.setItem('key', key);
+  const fromLink = location.hash.slice(1);
+  if (validKey(fromLink) && !used().includes(fromLink)) { localStorage.setItem('key', fromLink); remember(fromLink); }
+  key = localStorage.getItem('key') || '';
   connect();
 }
 addEventListener('hashchange', start);

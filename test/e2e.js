@@ -50,7 +50,7 @@ app.whenReady().then(async () => {
     await sleep(1500);
     check('Zwischenablage Browser → PC', clipboard.readText() === 'Vom iPad ß 2', clipboard.readText());
 
-    await js(`say({t:'hello',name:'iPad',w:820,h:1180})`); // Maße eines iPads mit 11 Zoll
+    await js(`say({t:'hello',name:'iPad',w:820,h:1180,d:2})`); // Maße eines iPads mit 11 Zoll
     const before = screen.getAllDisplays().length;
     let t1 = Date.now();
     await js(`document.querySelector('[data-mode=extend]').click()`);
@@ -63,7 +63,7 @@ app.whenReady().then(async () => {
       await sleep(4000);
       f = await frames(); p = await picture();
       const red = await js(`(()=>{const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;const g=c.getContext('2d');g.drawImage(video,0,0);return [...g.getImageData(${Math.round(300 * v.scaleFactor)},${Math.round(300 * v.scaleFactor)},1,1).data]})()`);
-      check('Erweitern: Bild kommt vom zweiten Bildschirm', red[0] > 200 && red[1] < 60 && f.w === 1768 && f.h === 1232 && f.fps > 15, JSON.stringify({ ...f, red }));
+      check('Erweitern: Bild kommt vom zweiten Bildschirm', red[0] > 200 && red[1] < 60 && f.w === 2360 && f.h === 1640 && v.scaleFactor === 1.5 && f.fps > 15, JSON.stringify({ ...f, red }));
       await shot('erweitern');
       probe.destroy();
     }

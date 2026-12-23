@@ -40,6 +40,11 @@ app.whenReady().then(async () => {
   const mover = new BrowserWindow({ x: 40, y: 40, width: 420, height: 320, focusable: false, alwaysOnTop: true, webPreferences: { backgroundThrottling: false } });
   await mover.loadURL('data:text/html,<pre id=a></pre><script>let i=0;setInterval(()=>{a.textContent=Array.from({length:15},(_,k)=>"Zeile "+(i+k)).join("\\n");i++},16)</script>');
   await trial('PC nutzt die Umleitung', true, true, false, (r) => r.live && r.kb > 200 && r.bild !== '0x0');
+  const counted = async () => (await host('countRelay().then(() => pc.usage(0)).then((u) => u.bytes)')).result.value;
+  const c0 = await counted(), s0 = server.stats.bytes;
+  await sleep(3000);
+  const c = await counted() - c0, s = server.stats.bytes - s0;
+  check('Verbrauch wird gezählt, nie zu wenig', c >= s && c < s * 1.5 + 20000, JSON.stringify({ gezählt: c, server: s }));
   await trial('Gerät nutzt sie beim zweiten Versuch selbst', true, false, true, (r) => r.live && r.kb > 200 && /^relay/.test(r.weg));
   await trial('Direkter Weg hat Vorrang', true, false, false, (r) => r.live && !/relay/.test(r.weg));
   await trial('Ohne Umleitung: Hinweis auf „Andere Netze“', false, true, false, (r) => !r.live && /Andere Netze/.test(r.text));

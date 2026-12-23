@@ -23,25 +23,25 @@
     <h1 id="title">Verbinde mit deinem PC</h1>
     <p id="text" role="status">Einen Moment.</p>
     <button id="retry" class="primary" hidden>Erneut verbinden</button>
-    <button id="help" class="quiet" hidden>Anleitung ansehen</button>
+    <button id="help" class="quiet" hidden>Neuen Code eingeben</button>
     <div id="guide" hidden>
-      <ol>
-        <li><strong>Zweitbild auf den Windows-PC laden</strong>
-          <a id="download" class="primary" href="https://github.com/survivorBB-web/Zweitbild/releases/latest/download/Zweitbild-PC.zip">Für Windows laden</a>
-          <span id="address">Öffne dafür am PC diese Adresse:<b>survivorbb-web.github.io/Zweitbild</b></span></li>
-        <li><strong>Am PC entpacken und starten</strong>
-          Rechtsklick auf die ZIP-Datei, „Alle extrahieren“, dann „Zweitbild“ öffnen. Warnt Windows, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.</li>
-        <li><strong>Code mit iPhone oder iPad scannen</strong>
-          Der Code steht im Fenster am PC. Halte die Kamera darauf und tippe auf den Link. Das Bild erscheint von selbst.</li>
-      </ol>
-      <details>
-        <summary>Scannen klappt nicht?</summary>
-        <form id="pair">
-          <label for="code">Kopplungslink vom PC einfügen</label>
-          <input id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-          <button class="primary">Verbinden</button>
-          <p id="wrong" role="alert"></p>
-        </form>
+      <form id="pair">
+        <label for="code">6-stelliger Code</label>
+        <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" enterkeyhint="go" aria-describedby="wrong">
+        <p id="wrong" role="alert"></p>
+        <p id="home">Noch in Safari? Tippe zuerst auf „Teilen“, dann „Zum Home-Bildschirm“, und gib den Code dort ein. Das Symbol merkt ihn sich.</p>
+      </form>
+      <details id="install">
+        <summary>Zweitbild ist noch nicht auf dem PC?</summary>
+        <ol>
+          <li><strong>Auf den Windows-PC laden</strong>
+            <a id="download" class="primary" href="https://github.com/survivorBB-web/Zweitbild/releases/latest/download/Zweitbild-PC.zip">Für Windows laden</a>
+            <span id="address">Öffne dafür am PC diese Adresse:<b>survivorbb-web.github.io/Zweitbild</b></span></li>
+          <li><strong>Entpacken und starten</strong>
+            Rechtsklick auf die ZIP-Datei, „Alle extrahieren“, dann „Zweitbild“ öffnen. Warnt Windows, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.</li>
+          <li><strong>Code eingeben</strong>
+            Er steht im Fenster am PC. Öffne diese Seite auf dem iPhone oder iPad und tippe ihn dort ein.</li>
+        </ol>
       </details>
     </div>
   </main>
@@ -54,9 +54,13 @@
       <button data-mode="extend" title="Erweitern: dieses Gerät wird ein zusätzlicher Bildschirm für den PC.">Erweitern</button>
     </div>
     <button id="send" title="Text an PC: legt den kopierten Text dieses Geräts in die Zwischenablage des PCs. Tastatur: Cmd+V oder Strg+V.">Text an PC</button>
+    <button id="full" title="Vollbild: blendet die Leisten von Safari aus. Noch einmal tippen beendet es." aria-label="Vollbild" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+    </button>
   </nav>
 
   <script src="link.js"></script>
+  <script src="pair.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,9 +1,10 @@
-const { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, net, powerSaveBlocker, safeStorage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, net, powerSaveBlocker, safeStorage, screen, session, shell } = require('electron');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const fs = require('node:fs');
 const path = require('node:path');
 const relay = require('./relay.js');
+const usage = require('./usage.js');
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,7 +17,10 @@ const SYS = path.join(process.env.SystemRoot, 'System32');
 
 fs.mkdirSync(DATA, { recursive: true });
 if (!app.isPackaged) app.setPath('userData', path.join(DATA, 'electron'));
-app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns'); // sonst findet Safari den PC im eigenen WLAN schlechter
+// WebRtcHide…: sonst findet Safari den PC im eigenen WLAN schlechter.
+// …Wgc…: Die ältere Aufnahme von Windows ist schneller. Je drei Läufe, zusammen mit der gelösten Bremse: Scrollen 143 auf 105 ms, 38 auf 57 Bilder/s.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns,AllowWgcScreenCapturer,WebRtcAllowWgcScreenCapturer');
+app.commandLine.appendSwitch('webrtc-max-cpu-consumption-percentage', '100'); // Aufnahme nicht auf halbe Zeit bremsen
 // Ohne diese Vorgabe puffert der Browser gemessen bis zu 0,7 s, die Maus schwimmt dann.
 app.commandLine.appendSwitch('force-fieldtrials', 'WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/');
 
@@ -48,11 +52,11 @@ async function extendOff() {
   return gone;
 }
 
-async function extendOn({ w, h }) {
+async function extendOn({ w, h, scale }) {
   try {
     if (addMode(w, h) && virtual()) await extendOff();
     fs.writeFileSync(ON_FLAG, '');
-    await task('Extend on');
+    if (!virtual()) await task('Extend on');
   } catch {
     throw new Error('Erweitern braucht den Bildschirmtreiber, den TwinDesk eingerichtet hat. Er wurde nicht gefunden.');
   }
@@ -61,7 +65,7 @@ async function extendOn({ w, h }) {
     if (!await until(virtual, 10000)) { await extendOff(); throw new Error('Windows hat den zweiten Bildschirm nicht eingeschaltet.'); }
   }
   // Klappt die Wunschgröße nicht, bleibt die Größe von Windows; das Bild hat dann nur Ränder.
-  await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'display.ps1'), '-W', w, '-H', h], { windowsHide: true })
+  await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'display.ps1'), '-W', w, '-H', h, '-Scale', scale], { windowsHide: true })
     .catch((e) => console.error('Auflösung nicht gesetzt, Code', e.code));
   await sleep(500);
 }
@@ -80,6 +84,15 @@ ipcMain.handle('mode', async (_e, next, size) => {
   try { await setMode(next, size); return { mode }; } catch (e) { return { mode, error: e.message }; }
 });
 
+// Die Aufnahme liefert nur Bilder, wenn sich etwas ändert. Auf einem ruhigen Bildschirm hilft ein kurz blinkender Punkt in der Ecke.
+ipcMain.on('nudge', async () => {
+  const { x, y } = ((mode === 'extend' && virtual()) || screen.getPrimaryDisplay()).bounds;
+  const dot = new BrowserWindow({ x, y, width: 2, height: 2, frame: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, resizable: false, show: false });
+  dot.showInactive();
+  for (const color of ['#000000', '#808080', '#000000', '#808080']) { dot.setBackgroundColor(color); await sleep(100); }
+  dot.destroy();
+});
+
 // ---- Schlüssel ----
 ipcMain.handle('key', (_e, fresh) => {
   if (fresh) {
@@ -92,8 +105,10 @@ ipcMain.handle('key', (_e, fresh) => {
 });
 
 // ---- Umleitungsserver ----
-let servers = [], serversUntil = 0;
+let servers = [], serversUntil = 0, warned = false;
+const addUsage = usage.open(path.join(DATA, 'verbrauch.json'));
 async function relayServers() {
+  if (addUsage().paused) return [];
   if (Date.now() < serversUntil || !fs.existsSync(RELAY)) return servers;
   try {
     servers = await relay.fetchServers(net.fetch, JSON.parse(safeStorage.decryptString(fs.readFileSync(RELAY))));
@@ -114,12 +129,21 @@ ipcMain.handle('relay-set', async (_e, values) => {
     return '';
   } catch (e) { return e.message; }
 });
+ipcMain.handle('usage', (_e, bytes) => {
+  const now = addUsage(bytes);
+  if (now.paused && !warned) {
+    warned = true;
+    if (win.isMinimized()) win.restore();
+    dialog.showMessageBox(win, { type: 'warning', title: 'Zweitbild', message: '999 GB über Cloudflare verbraucht',
+      detail: 'Die Umleitung ist jetzt pausiert, damit dir keine Kosten entstehen. Ab 1.000 GB im Monat verlangt Cloudflare Geld.\n\nIm gleichen WLAN funktioniert Zweitbild weiter. Die Umleitung geht von selbst wieder an, sobald die letzten 31 Tage unter 999 GB liegen.' });
+  }
+  return now;
+});
 ipcMain.on('relay-open', () => shell.openExternal('https://dash.cloudflare.com/?to=/:account/realtime/turn'));
 
 // ---- Zwischenablage ----
 let lastClip = '';
 ipcMain.on('clip', (_e, text) => { lastClip = text; clipboard.writeText(text); });
-ipcMain.on('copy-link', (_e, text) => { lastClip = text; clipboard.writeText(text); }); // der Link selbst wird nicht verteilt
 function watchClipboard() {
   lastClip = clipboard.readText();
   // ponytail: Abfrage alle 500 ms, nur Text. Bilder erst, wenn sie gebraucht werden.

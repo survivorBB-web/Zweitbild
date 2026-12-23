@@ -3,26 +3,28 @@
 iPhone oder iPad als Bildschirm für den Windows-PC, direkt im Browser. Beide Geräte brauchen nur Internet, sie müssen nicht im gleichen Netz sein.
 
 - **Spiegeln:** zeigt den Hauptbildschirm.
-- **Erweitern:** das Gerät wird ein zusätzlicher Windows-Bildschirm in passender Größe.
+- **Erweitern:** das Gerät wird ein zusätzlicher Windows-Bildschirm in passender Größe. „Scharf“ nutzt jeden Bildpunkt des Geräts (höchstens 2560 breit), „Schnell“ gut halb so viele und hat dafür deutlich weniger Verzögerung.
 - **Zwischenablage:** kopierter Text wandert in beide Richtungen.
 
 ## Benutzen
 
 1. [Zweitbild für Windows laden](https://github.com/survivorBB-web/Zweitbild/releases/latest/download/Zweitbild-PC.zip), entpacken und „Zweitbild“ starten. Beim ersten Start legt es ein Symbol auf den Desktop. Windows warnt, weil die App nicht signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
-2. QR-Code mit iPhone oder iPad scannen, die Seite öffnet sich und verbindet sich.
-3. In Safari „Teilen“, dann „Zum Home-Bildschirm“. Danach startet Zweitbild wie eine App.
+2. Beim ersten Mal den QR-Code am PC mit iPhone oder iPad scannen. Er öffnet die Seite in Safari. Dort „Teilen“, dann „Zum Home-Bildschirm“.
+3. Zweitbild vom Home-Bildschirm öffnen und den 6-stelligen Code vom PC eintippen. Das Gerät merkt ihn sich, danach verbindet es sich von selbst.
 
-Ein Tipp aufs Bild blendet die Leiste ein. Text vom PC übernimmt iOS erst beim nächsten Tipp aufs Bild, Text zum PC geht über „Text an PC“ und die Bestätigung „Einfügen“. Beides verlangt Safari so.
+Ein Tipp aufs Bild blendet die Leiste ein, dort liegt auch der Vollbild-Knopf (auf dem iPhone erlaubt Safari Vollbild nur für das Bild selbst). Text vom PC übernimmt iOS erst beim nächsten Tipp aufs Bild, Text zum PC geht über „Text an PC“ und die Bestätigung „Einfügen“. Beides verlangt Safari so.
 
 ## Wie die Verbindung läuft
 
-PC und Browser finden sich über zwei öffentliche MQTT-Server (EMQX und HiveMQ). Darüber laufen pro Verbindung nur zwei Nachrichten, verschlüsselt mit AES-GCM. Der Schlüssel steht im Link hinter `#`, diesen Teil schickt ein Browser nie an einen Server. Die Betreiber sehen IP-Adresse und Zeitpunkt, den Inhalt nicht.
+PC und Browser finden sich über zwei öffentliche MQTT-Server (EMQX und HiveMQ). Darüber laufen pro Verbindung nur zwei Nachrichten, verschlüsselt mit AES-GCM. Den langen Schlüssel dafür bekommt das Gerät beim Koppeln vom PC. Die Betreiber sehen IP-Adresse und Zeitpunkt, den Inhalt nicht.
+
+**Koppeln per Code:** Der 6-stellige Code gilt nur, solange er im Fenster steht. Beide Seiten weisen mit SPEKE (ISO/IEC 11770-4, Gruppe 14 aus RFC 3526) nach, dass sie ihn kennen, ohne ihn zu senden. Wer den Austausch mitliest, kann den Code nicht ausrechnen. Wer rät, hat höchstens zehn falsche Versuche pro Minute bei einer Million Möglichkeiten.
 
 Bild und Zwischenablage gehen danach direkt von Gerät zu Gerät (WebRTC, verschlüsselt). STUN-Server von Cloudflare und Nextcloud helfen, den Weg durch den Router zu finden.
 
-**Umleitung:** Manche Netze lassen keinen direkten Weg zu, zum Beispiel Handy-Hotspots. Die App zeigt dann „Dieses Netz blockiert die Verbindung“. Dagegen hilft ein Umleitungsserver (TURN) von Cloudflare mit eigenem Konto: am PC auf „Andere Netze“ klicken und dort Key ID und Secret eintragen. Beides bleibt auf dem PC, von Windows verschlüsselt. Geräte bekommen nur Zugangsdaten, die nach 24 Stunden verfallen. Cloudflare sieht das Bild nicht, es bleibt von Gerät zu Gerät verschlüsselt. [1.000 GB im Monat sind frei, danach 0,05 $ je GB](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) (Stand Dezember 2026).
+**Umleitung:** Manche Netze lassen keinen direkten Weg zu, zum Beispiel Handy-Hotspots. Die App zeigt dann „Dieses Netz blockiert die Verbindung“. Dagegen hilft ein Umleitungsserver (TURN) von Cloudflare mit eigenem Konto: am PC auf „Andere Netze“ klicken und dort Key ID und Secret eintragen. Beides bleibt auf dem PC, von Windows verschlüsselt. Geräte bekommen nur Zugangsdaten, die nach 24 Stunden verfallen. Cloudflare sieht das Bild nicht, es bleibt von Gerät zu Gerät verschlüsselt. [1.000 GB im Monat sind frei, danach 0,05 $ je GB](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) (Stand Dezember 2026). Die App zählt mit, was über die Umleitung läuft. Sind es in den letzten 31 Tagen 999 GB, warnt sie und pausiert die Umleitung. Gezählt wird nur dieser PC.
 
-**Wer den Link hat, sieht den Bildschirm.** „Neuer Code“ am PC trennt alle Geräte und macht den alten Link ungültig.
+**Wer einmal gekoppelt ist, sieht den Bildschirm, solange Zweitbild läuft.** „Alle Geräte abmelden“ am PC macht alle Kopplungen ungültig.
 
 ## Voraussetzungen
 
@@ -33,4 +35,4 @@ Bild und Zwischenablage gehen danach direkt von Gerät zu Gerät (WebRTC, versch
 
 [Electron](https://github.com/electron/electron/releases) 41.3.0 nach `electron\` entpacken und mit `electron\electron.exe .` starten. `build.ps1` packt die ZIP-Datei. Ein Tag wie `v1.1.0` auf GitHub baut und veröffentlicht sie automatisch.
 
-Prüfen: Zweitbild starten, dann `electron\electron.exe test\e2e.js`. Der Durchlauf verbindet sich wie ein echtes Gerät und testet Schlüssel, Spiegeln, Erweitern und Zwischenablage. Die Umleitung prüfen `node test\relay.test.js` und, mit einem eigenen kleinen TURN-Server, `test\umleitung.js` (Zweitbild dafür mit `--remote-debugging-port=9333` starten).
+Prüfen: Zweitbild starten, dann `electron\electron.exe test\e2e.js`. Der Durchlauf verbindet sich wie ein echtes Gerät und testet Schlüssel, Spiegeln, Erweitern und Zwischenablage. Koppeln per Code und Vollbild prüfen `node test\pair.test.js` und `test\code.js`, den Verbrauchszähler `node test\usage.test.js`. Die Umleitung prüfen `node test\relay.test.js` und, mit einem eigenen kleinen TURN-Server, `test\umleitung.js` (Zweitbild für `code.js` und `umleitung.js` mit `--remote-debugging-port=9333` starten).

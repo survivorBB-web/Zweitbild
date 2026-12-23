@@ -20,7 +20,10 @@
   ol > li { counter-increment: s; position: relative; padding-left: 36px; line-height: 1.45; }
   ol > li::before { content: counter(s); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
     background: var(--main); color: #fff; font-size: 13px; font-weight: 650; }
-  #qr { display: block; width: 236px; height: 236px; margin-top: 12px; image-rendering: pixelated; border-radius: 6px; background: #fff; }
+  .first { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+  #qr { flex: none; width: 132px; height: 132px; image-rendering: pixelated; border-radius: 6px; background: #fff; }
+  .first b { display: block; font-weight: 600; user-select: text; overflow-wrap: anywhere; }
+  #pin { display: block; margin-top: 6px; min-height: 62px; font-size: 46px; line-height: 62px; font-weight: 650; letter-spacing: .04em; font-variant-numeric: tabular-nums; color: var(--main); user-select: text; }
   .muted { color: var(--muted); }
   .links { display: flex; gap: 20px; margin: 12px 0 0 36px; }
   button { font: inherit; border: 0; background: none; color: inherit; cursor: pointer; }
@@ -47,7 +50,7 @@
   .primary:disabled { opacity: .55; cursor: progress; }
   #relay-note { min-height: 44px; margin-top: 10px; color: #96322C; }
   body:not(.relaying) #relay, body.relaying :is(#guide, #use, #more), body.relay-on #relay-setup, body:not(.relay-on) #relay-ready { display: none; }
-  body:not(.connected) .when-live, body.connected:not(.adding) #guide { display: none; }
+  body:not(.extended) .when-extend, body:not(.connected) .when-live, body.connected:not(.adding) #guide { display: none; }
   body.connected.adding #use { display: none; }
 </style>
 </head>
@@ -57,15 +60,19 @@
 
   <section id="guide" aria-label="Verbinden">
     <ol>
-      <li>Öffne auf dem iPhone oder iPad die Kamera und halte sie auf diesen Code.
-        <canvas id="qr" width="41" height="41" role="img" aria-label="QR-Code zum Verbinden"></canvas>
+      <li>Öffne Zweitbild auf dem iPhone oder iPad.
+        <div class="first">
+          <canvas id="qr" width="41" height="41" role="img" aria-label="QR-Code: öffnet die Seite von Zweitbild"></canvas>
+          <p class="muted">Beim ersten Mal die Kamera hierauf halten. Dann in Safari „Teilen“, „Zum Home-Bildschirm“ und das neue Symbol öffnen.</p>
+        </div>
       </li>
-      <li>Tippe auf den Link, der in der Kamera erscheint. Safari öffnet Zweitbild.</li>
-      <li>Warte ein paar Sekunden. Dieser Bildschirm erscheint dann auf deinem Gerät.</li>
+      <li>Gib dort diesen Code ein.
+        <output id="pin" aria-label="Code zum Verbinden"></output>
+      </li>
+      <li>Dieser Bildschirm erscheint nach ein paar Sekunden auf deinem Gerät. Den Code brauchst du nur einmal.</li>
     </ol>
     <div class="links">
-      <button id="copy" title="Link kopieren: kopiert den Kopplungslink. Wer ihn hat, sieht deinen Bildschirm.">Link kopieren</button>
-      <button id="fresh" title="Neuer Code: trennt alle Geräte und macht den alten Link ungültig. Danach neu scannen.">Neuer Code</button>
+      <button id="fresh" title="Alle Geräte abmelden: Danach braucht jedes Gerät wieder einen Code.">Alle Geräte abmelden</button>
     </div>
   </section>
 
@@ -75,10 +82,14 @@
       <button data-mode="extend" title="Erweitern: iPhone oder iPad wird ein zusätzlicher Bildschirm.">Erweitern</button>
     </div>
     <p id="explain" class="muted" style="margin-top:12px"></p>
+    <div class="modes when-extend" role="group" aria-label="Bildqualität">
+      <button data-quality="sharp" title="Scharf: nutzt jeden Bildpunkt des Geräts. Scrollen und Bewegungen kommen etwas später an.">Scharf</button>
+      <button data-quality="fast" title="Schnell: gut halb so viele Bildpunkte, dafür deutlich weniger Verzögerung.">Schnell</button>
+    </div>
     <h2>Text kopieren</h2>
     <p class="muted">Am PC kopieren, dann aufs Bild tippen. Umgekehrt auf dem Gerät kopieren und dort „Text an PC“ wählen.</p>
-    <h2>Nächstes Mal schneller</h2>
-    <p class="muted">Tippe in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Danach öffnest du Zweitbild dort wie eine App, ohne Code.</p>
+    <h2>Vollbild</h2>
+    <p class="muted">Tippe auf dem Gerät aufs Bild und dann auf das Vollbild-Zeichen in der Leiste.</p>
   </section>
   <section id="relay" aria-label="Verbinden aus anderen Netzen">
     <h2>Verbinden aus anderen Netzen</h2>
@@ -98,6 +109,8 @@
     </div>
     <div id="relay-ready">
       <p style="margin-top:18px"><b>Die Umleitung ist eingerichtet.</b> Zweitbild nutzt sie nur, wenn der direkte Weg nicht geht.</p>
+      <p id="usage" style="margin-top:12px"></p>
+      <p class="muted" style="margin-top:4px">Bei 999 GB warnt Zweitbild und pausiert die Umleitung, damit nichts kostet. Gezählt wird nur dieser PC.</p>
       <div class="links" style="margin-left:0"><button id="relay-off">Umleitung entfernen</button></div>
     </div>
   </section>
@@ -106,6 +119,7 @@
     <button id="net" title="Andere Netze: hilft, wenn „Dieses Netz blockiert die Verbindung“ erscheint.">Andere Netze</button>
   </div>
   <script src="docs/link.js"></script>
+  <script src="docs/pair.js"></script>
   <script src="qr.js"></script>
   <script src="host.js"></script>
 </body>
