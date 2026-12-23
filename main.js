@@ -5,12 +5,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const relay = require('./relay.js');
 const usage = require('./usage.js');
+const { place } = require('./arrange.js');
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DATA = app.isPackaged ? app.getPath('userData') : path.join(__dirname, 'data'); // bleibt beim Update erhalten
 const KEY = path.join(DATA, 'schluessel.txt');
 const RELAY = path.join(DATA, 'umleitung'); // von Windows für dieses Benutzerkonto verschlüsselt
+const PLACE = path.join(DATA, 'anordnung.json'); // Mittelpunkt des zweiten Bildschirms, von Hand geschoben
 const ON_FLAG = path.join(DATA, 'erweitern-an');
 const VDD_XML = 'C:\\VirtualDisplayDriver\\vdd_settings.xml';
 const SYS = path.join(process.env.SystemRoot, 'System32');
@@ -45,6 +47,23 @@ function addMode(w, h) {
   return true;
 }
 
+// ---- Anordnung ----
+const saved = () => { try { return JSON.parse(fs.readFileSync(PLACE, 'utf8')); } catch { return null; } };
+function screens() {
+  const all = screen.getAllDisplays().map((d) => {
+    const r = screen.dipToScreenRect(null, d.bounds), virtual = /VDD/i.test(d.label);
+    const size = (n) => (virtual ? Math.round(n / 8) * 8 : n); // Electron rundet bei 150 % auf 2361 statt 2360
+    return { x: r.x, y: r.y, w: size(r.width), h: size(r.height), primary: d.id === screen.getPrimaryDisplay().id, virtual };
+  });
+  return { monitors: all.filter((d) => !d.virtual), virtual: all.find((d) => d.virtual) || null, place: saved() };
+}
+const display = (...args) => run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'display.ps1'), ...args], { windowsHide: true });
+function where(size) { // ohne eigene Wahl entscheidet Windows
+  if (!saved()) return [];
+  const { x, y } = place(size, saved(), screens().monitors);
+  return ['-At', `${x},${y}`];
+}
+
 async function extendOff() {
   if (virtual() || fs.existsSync(ON_FLAG)) await task('Extend off');
   const gone = await until(() => !virtual(), 10000);
@@ -65,7 +84,7 @@ async function extendOn({ w, h, scale }) {
     if (!await until(virtual, 10000)) { await extendOff(); throw new Error('Windows hat den zweiten Bildschirm nicht eingeschaltet.'); }
   }
   // Klappt die Wunschgröße nicht, bleibt die Größe von Windows; das Bild hat dann nur Ränder.
-  await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'display.ps1'), '-W', w, '-H', h, '-Scale', scale], { windowsHide: true })
+  await display('-W', w, '-H', h, '-Scale', scale, ...where({ w, h }))
     .catch((e) => console.error('Auflösung nicht gesetzt, Code', e.code));
   await sleep(500);
 }
@@ -82,6 +101,16 @@ function setMode(next, size) {
 
 ipcMain.handle('mode', async (_e, next, size) => {
   try { await setMode(next, size); return { mode }; } catch (e) { return { mode, error: e.message }; }
+});
+
+ipcMain.handle('screens', () => screens());
+ipcMain.handle('arrange', (_e, { cx, cy }) => {
+  if (![cx, cy].every(Number.isFinite)) return;
+  fs.writeFileSync(PLACE, JSON.stringify({ cx, cy }));
+  return (queue = queue.catch(() => {}).then(async () => {
+    const { virtual: v } = screens();
+    if (v) await display(...where(v));
+  })).then(() => '', () => 'Windows hat die Anordnung nicht übernommen.');
 });
 
 // Die Aufnahme liefert nur Bilder, wenn sich etwas ändert. Auf einem ruhigen Bildschirm hilft ein kurz blinkender Punkt in der Ecke.
@@ -171,7 +200,7 @@ else {
       done(video ? { video } : {});
     });
     win = new BrowserWindow({
-      width: 420, height: 690, useContentSize: true, resizable: false, maximizable: false, autoHideMenuBar: true,
+      width: 420, height: 720, useContentSize: true, resizable: false, maximizable: false, autoHideMenuBar: true,
       backgroundColor: '#F3F5FA', title: 'Zweitbild', icon: path.join(__dirname, 'docs', 'icon.ico'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
     });
@@ -180,6 +209,8 @@ else {
     win.on('closed', () => { win = null; });
     await win.loadFile('host.html');
     watchClipboard();
+    let soon;
+    for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => { clearTimeout(soon); soon = setTimeout(() => win?.webContents.send('screens', screens()), 150); });
   });
   let done = false;
   app.on('before-quit', (e) => {

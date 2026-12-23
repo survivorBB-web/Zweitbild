@@ -1,9 +1,10 @@
 const $ = (id) => document.getElementById(id);
 const video = $('screen'), root = document.documentElement;
-let relay = [], key, pc, dc, run = 0, lastPong = 0, clipFromPc = null, lastText = '', barTimer, toastTimer, wake;
+let relay = [], key, pc, dc, run = 0, lastPong = 0, clipFromPc = null, lastText = '', toastTimer, wake;
 
 // ---- Anzeige ----
 function panel(title, text, { retry = false, guide = false } = {}) {
+  tools(false);
   root.classList.remove('live');
   $('toast').hidden = true;
   $('title').textContent = title;
@@ -19,10 +20,10 @@ function toast(text, stay) {
   if (!stay) toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2200);
 }
 function tools(show) {
-  clearTimeout(barTimer);
   root.classList.toggle('tools', show);
-  $('bar').inert = !show;
-  if (show) barTimer = setTimeout(() => tools(false), 6000);
+  $('side').inert = !show;
+  $('knob').setAttribute('aria-expanded', show);
+  if (!show) $('shared').blur(); // Tastatur mit schließen
 }
 
 const onPc = /Windows/.test(navigator.userAgent);
@@ -72,9 +73,9 @@ async function attempt(mine) {
     if (mine !== run) return;
     c.onclose = () => connect();
     lastPong = Date.now();
-    say({ t: 'hello', name: device(), w: screen.width, h: screen.height, d: devicePixelRatio });
+    sent = visible();
+    say({ t: 'hello', name: device(), ...sent });
     root.classList.add('live');
-    tools(true);
     stayAwake();
   } finally { link?.close(); }
 }
@@ -128,6 +129,8 @@ function onMessage(m) {
   }
   if (m.t === 'clip' && m.text !== lastText) {
     clipFromPc = m.text;
+    $('shared').value = m.text;
+    if (root.classList.contains('tools') && !$('clip').hidden) return; // steht schon sichtbar im Feld
     // iOS erlaubt das Schreiben nur bei einer Berührung. Klappt es sofort nicht, übernimmt es der nächste Tipp.
     takeClip().catch(() => toast('Text vom PC: tippen zum Übernehmen', true));
   }
@@ -145,40 +148,88 @@ async function takeClip() {
 function sendClip(text) {
   if (!text) return toast('Hier ist kein Text kopiert');
   if (text.length > MAX_CLIP) return toast('Text ist zu lang');
+  $('shared').value = text;
+  toast(share(text) ? 'An den PC gesendet' : 'Nicht verbunden');
+}
+function share(text) {
   lastText = text;
   clipFromPc = null;
-  toast(say({ t: 'clip', text }) ? 'An den PC gesendet' : 'Nicht verbunden');
+  return say({ t: 'clip', text });
 }
+let typing;
+$('shared').maxLength = MAX_CLIP;
+$('shared').oninput = () => { clearTimeout(typing); typing = setTimeout(() => { if ($('shared').value) share($('shared').value); }, 400); };
 const tapClip = () => takeClip().catch(() => toast('Kopieren hat nicht geklappt'));
 
 video.onclick = () => {
   if (video.paused) video.play().catch(() => {});
-  if (clipFromPc !== null) tapClip();
-  else tools(!root.classList.contains('tools'));
+  if (root.classList.contains('tools')) tools(false);
+  else if (clipFromPc !== null) tapClip();
 };
 $('toast').onclick = () => { if (clipFromPc !== null) tapClip(); else $('toast').hidden = true; };
+$('take').onclick = () => {
+  const text = $('shared').value;
+  if (!text) return toast('Hier ist noch kein Text');
+  navigator.clipboard.writeText(text).then(() => { lastText = text; clipFromPc = null; toast('Kopiert'); }, () => toast('Kopieren hat nicht geklappt'));
+};
 $('send').onclick = () => navigator.clipboard.readText().then(sendClip, () => toast('Einfügen wurde nicht erlaubt'));
 document.addEventListener('paste', (e) => {
-  if (!root.classList.contains('live')) return;
+  if (!root.classList.contains('live') || e.target === $('shared')) return;
   e.preventDefault();
   sendClip(e.clipboardData.getData('text/plain'));
 });
-document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { tools(true); say({ t: 'mode', mode: b.dataset.mode }); }; });
+document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => say({ t: 'mode', mode: b.dataset.mode }); });
+$('knob').onclick = () => tools(!root.classList.contains('tools'));
+$('clips').onclick = () => { $('clip').hidden = !$('clip').hidden; $('clips').setAttribute('aria-expanded', !$('clip').hidden); };
 
 // ---- Vollbild ----
-// iPad: die ganze Seite. iPhone: Safari erlaubt dort nur das Bild selbst.
+// iPad: die ganze Seite. Geht das nicht (iPhone, vielleicht auch das Symbol auf dem Home-Bildschirm), füllt das Bild allein den Bildschirm.
 const enter = root.requestFullscreen || root.webkitRequestFullscreen;
-const fullNow = () => document.fullscreenElement || document.webkitFullscreenElement;
+const pageFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 $('full').hidden = !enter && !video.webkitEnterFullscreen;
 $('full').onclick = async () => {
   try {
-    if (fullNow()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-    else if (enter) await enter.call(root);
-    else video.webkitEnterFullscreen();
+    if (pageFull()) return await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    if (enter) {
+      try { await enter.call(root); } catch (e) { console.warn(e); }
+      for (let i = 0; i < 8 && !pageFull(); i++) await pause(60); // ältere Safari-Fassung meldet nur per Ereignis
+      if (pageFull()) return;
+    }
+    video.webkitEnterFullscreen();
   } catch { toast('Vollbild geht hier nicht'); }
 };
-for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, () => { $('full').setAttribute('aria-pressed', !!fullNow()); tools(false); });
-video.addEventListener('webkitendfullscreen', () => video.play().catch(() => {}));
+const showFull = () => { $('full').setAttribute('aria-checked', !!pageFull() || !!video.webkitDisplayingFullscreen); resized(); };
+for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, showFull);
+video.addEventListener('webkitbeginfullscreen', showFull);
+video.addEventListener('webkitendfullscreen', () => { showFull(); video.play().catch(() => {}); });
+
+// ---- Bildform ----
+// Der PC gibt dem zweiten Bildschirm genau die Form der sichtbaren Fläche, dann bleiben keine Ränder.
+let sent, sizeTimer;
+const upright = () => root.clientWidth <= root.clientHeight;
+function visible() {
+  const whole = device() === 'Browser' || upright() || video.webkitDisplayingFullscreen;
+  return { w: whole ? screen.width : root.clientWidth, h: whole ? screen.height : root.clientHeight, d: devicePixelRatio };
+}
+function resized() {
+  fit();
+  clearTimeout(sizeTimer);
+  sizeTimer = setTimeout(() => {
+    const now = visible();
+    // Hochkant und mit offener Tastatur bleibt der zweite Bildschirm, wie er ist.
+    if (!sent || upright() || document.activeElement === $('shared') || (now.w === sent.w && now.h === sent.h)) return;
+    if (say({ t: 'view', name: device(), ...now })) sent = now;
+  }, 700);
+}
+// Weicht die Form nur durch Runden ab, füllt das Bild die Fläche ganz.
+function fit() {
+  const ratio = video.videoWidth / video.videoHeight / (root.clientWidth / root.clientHeight);
+  video.classList.toggle('fill', Math.abs(ratio - 1) < .015);
+}
+addEventListener('resize', resized);
+video.addEventListener('resize', fit);
+$('shared').addEventListener('blur', resized);
 
 // ---- Start ----
 root.classList.toggle('on-pc', onPc);

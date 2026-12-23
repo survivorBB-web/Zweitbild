@@ -27,19 +27,101 @@ function render() {
   });
   document.body.classList.toggle('extended', mode === 'extend');
   document.body.classList.toggle('connected', names.length > 0);
-  if (names.length !== shown) { shown = names.length; showGuide(false); }
-  $('explain').textContent = mode === 'extend'
-    ? 'Dein Gerät ist ein zusätzlicher Bildschirm. Schieb Fenster mit der Maus über den rechten Rand hinüber.'
-    : 'Dein Gerät zeigt dasselbe wie dieser Bildschirm.';
+  if (names.length !== shown) { shown = names.length; showGuide(false); if (!shown) showClip(false); }
+  drawMap();
   pc.viewers(names.length);
   showCode();
 }
+
+// ---- Anordnung ----
+// Alles in Windows-Bildpunkten; k rechnet sie auf die Karte um.
+let room = { monitors: [], virtual: null, place: null }, drag = null, view = null;
+const wanted = () => { const { w, h } = screenSize(live()[0]?.size); return { w, h }; };
+const deviceBox = () => (mode === 'extend' && room.virtual) || place(wanted(), room.place, room.monitors);
+function put(el, box) {
+  el.style.left = view.ox + box.x * view.k + 'px'; el.style.top = view.oy + box.y * view.k + 'px';
+  el.style.width = box.w * view.k + 'px'; el.style.height = box.h * view.k + 'px';
+}
+function drawMap() {
+  const real = room.monitors, names = live().map((p) => p.name || 'Gerät');
+  if (!real.length || !names.length || drag) return;
+  const box = deviceBox(), map = $('map');
+  const x0 = Math.min(...real.map((m) => m.x)), x1 = Math.max(...real.map((m) => m.x + m.w)), y0 = Math.min(...real.map((m) => m.y)), y1 = Math.max(...real.map((m) => m.y + m.h));
+  // Auf jeder Seite ist Platz für das Gerät, damit die Karte beim Schieben nicht springt.
+  const W = map.clientWidth || 364, H = 236, k = Math.min((W - 16) / (x1 - x0 + 2 * box.w), (H - 16) / (y1 - y0 + 2 * box.h));
+  view = { k, ox: W / 2 - (x0 + x1) / 2 * k, oy: H / 2 - (y0 + y1) / 2 * k };
+  map.querySelectorAll('.screen').forEach((e) => e.remove());
+  real.forEach((m, i) => {
+    const e = document.createElement('div');
+    e.className = 'screen'; e.textContent = mode === 'extend' ? (real.length > 1 ? `PC ${i + 1}` : 'PC') : '';
+    put(e, m); map.prepend(e);
+  });
+  const main = real.find((m) => m.primary) || real[0], line = mode === 'extend' && real.map((m) => edge(box, m)).find(Boolean);
+  // Gespiegelt liegt das Gerät auf dem Hauptbildschirm.
+  put($('tile'), mode === 'extend' ? box : { x: main.x + main.w * .08, y: main.y + main.h * .08, w: main.w * .84, h: main.h * .84 });
+  $('tile').textContent = names.join(', ');
+  $('tile').disabled = busy;
+  $('touch').hidden = !line;
+  if (line) {
+    put($('touch'), line);
+    const thick = line.w ? 'height' : 'width', from = line.w ? 'top' : 'left';
+    $('touch').style[thick] = '4px';
+    $('touch').style[from] = parseFloat($('touch').style[from]) - 2 + 'px';
+  }
+  const side = { left: 'linken', right: 'rechten', top: 'oberen', bottom: 'unteren' }[line?.side] || 'rechten';
+  $('explain').textContent = mode === 'extend'
+    ? `Schieb Fenster mit der Maus über den ${side} Rand hinüber. Steht dein Gerät woanders, zieh den blauen Kasten dorthin.`
+    : 'Dein Gerät zeigt dasselbe wie dieser Bildschirm. Zieh den blauen Kasten daneben, um zu erweitern.';
+}
+async function arrange(at) {
+  room.place = at;
+  if (mode === 'mirror') { await pc.arrange(at); return switchMode('extend', live()[0]?.size); }
+  room.virtual &&= { ...room.virtual, ...place(room.virtual, at, room.monitors) };
+  drawMap();
+  return inOrder(async () => {
+    error = await pc.arrange(at);
+    room = await pc.screens();
+    render();
+    checkPicture().catch(console.error);
+  });
+}
+$('tile').onpointerdown = (e) => {
+  if (busy || e.button) return;
+  $('tile').setPointerCapture(e.pointerId);
+  const t = $('tile').getBoundingClientRect(), big = mode === 'extend' ? deviceBox() : wanted();
+  // Gegriffen wird immer an derselben Stelle, auch wenn der Kasten beim Losziehen seine echte Größe bekommt.
+  drag = { x: e.clientX, y: e.clientY, moved: false, w: big.w, h: big.h, gx: (e.clientX - t.left) / t.width - .5, gy: (e.clientY - t.top) / t.height - .5 };
+};
+$('tile').onpointermove = (e) => {
+  if (!drag || (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4)) return;
+  drag.moved = true;
+  const m = $('map').getBoundingClientRect(), { w, h } = drag;
+  drag.at = { cx: (e.clientX - m.left - view.ox) / view.k - drag.gx * w, cy: (e.clientY - m.top - view.oy) / view.k - drag.gy * h };
+  $('map').classList.add('dragging');
+  put($('tile'), { x: drag.at.cx - w / 2, y: drag.at.cy - h / 2, w, h });
+  put($('target'), place(drag, drag.at, room.monitors));
+  $('touch').hidden = true;
+};
+const endDrag = (keep) => () => {
+  const d = drag;
+  drag = null;
+  $('map').classList.remove('dragging');
+  if (keep && d?.moved) arrange(d.at); else drawMap();
+};
+$('tile').onpointerup = endDrag(true);
+$('tile').onpointercancel = endDrag(false);
+$('tile').onkeydown = (e) => {
+  const { w, h } = wanted(), m = room.monitors.find((s) => s.primary), cx = m.x + m.w / 2, cy = m.y + m.h / 2;
+  const at = { ArrowLeft: { cx: m.x - w / 2, cy }, ArrowRight: { cx: m.x + m.w + w / 2, cy }, ArrowUp: { cx, cy: m.y - h / 2 }, ArrowDown: { cx, cy: m.y + m.h + h / 2 } }[e.key];
+  if (at && !busy) { e.preventDefault(); arrange(at); }
+};
+pc.onScreens((r) => { room = r; drawMap(); });
 
 let shown = 0;
 function showGuide(on) {
   document.body.classList.toggle('adding', on);
   showCode();
-  $('more').textContent = on ? 'Zurück' : 'Weiteres Gerät verbinden';
+  $('more').textContent = on ? 'Zurück' : 'Weiteres Gerät';
 }
 
 // Der Code gilt nur, solange er im Fenster steht. Jedes Mal gibt es einen neuen.
@@ -89,7 +171,7 @@ async function recapture() {
 // Größe des zweiten Bildschirms: jeder Bildpunkt des Geräts, höchstens 2560 breit. Windows vergrößert Schrift dabei auf 150 %.
 // „Schnell“ nimmt drei Viertel davon: gemessen beim Scrollen 57 statt 128 ms, das Codieren dauert 9 statt 16 ms.
 function screenSize({ w, h, d } = {}) {
-  const long = Math.max(w, h), short = Math.min(w, h);
+  const long = Math.max(w, h), short = Math.min(w, h); // immer quer, auch wenn das Gerät gerade hochkant steht
   if (!(short >= 200 && long <= 10000)) return { w: 1920, h: 1080, scale: 100 };
   const fast = quality === 'fast', f = Math.min(d >= 1 && d <= 4 ? d : 2, 2560 / long) * (fast ? .75 : 1), to8 = (n) => Math.round(n * f / 8) * 8;
   return { w: to8(long), h: to8(short), scale: short * f < 1000 ? 100 : fast ? 125 : 150 };
@@ -100,11 +182,18 @@ function switchMode(next, size, again) {
     if (next === mode && !again) return;
     busy = true; error = ''; render(); tell(state());
     if (stream) stream.getVideoTracks()[0].onended = null;
-    const r = await pc.mode(next, screenSize(size));
+    const want = screenSize(size), r = await pc.mode(next, want);
     mode = r.mode; error = r.error || '';
+    fitted = JSON.stringify(want);
+    room = await pc.screens();
     try { await capture(); } finally { busy = false; render(); tell(state()); }
     checkPicture().catch(console.error);
   });
+}
+// Vollbild an oder aus ändert die sichtbare Fläche. Der zweite Bildschirm bekommt dann genau diese Form, sonst bleiben Ränder.
+let fitted = '';
+function refit(p) {
+  if (mode === 'extend' && live()[0] === p && JSON.stringify(screenSize(p.size)) !== fitted) switchMode('extend', p.size, true);
 }
 const state = () => ({ t: 'state', mode, busy, error });
 
@@ -124,11 +213,11 @@ function onPeerMessage(p, m) {
   p.seen = Date.now();
   if (m.t === 'ping') p.dc.send('{"t":"pong"}');
   if (m.t === 'hello') { p.name = String(m.name).slice(0, 20); p.size = m; render(); }
+  if (m.t === 'view') { p.size = m; refit(p); }
   if (m.t === 'mode' && (m.mode === 'mirror' || m.mode === 'extend')) switchMode(m.mode, p.size);
   if (m.t === 'clip' && typeof m.text === 'string' && m.text && m.text.length <= MAX_CLIP) {
-    lastText = m.text;
     pc.setClip(m.text);
-    live().forEach((o) => o !== p && o.dc.send(JSON.stringify(m)));
+    share(m.text, p);
   }
 }
 
@@ -231,7 +320,27 @@ document.querySelectorAll('[data-quality]').forEach((b) => {
 });
 $('more').onclick = () => showGuide(!document.body.classList.contains('adding'));
 $('fresh').onclick = () => { if (confirm('Alle Geräte abmelden? Jedes Gerät braucht danach wieder einen Code.')) freshKey(); };
-pc.onClip((text) => { if (text.length <= MAX_CLIP) { lastText = text; tell({ t: 'clip', text }); } });
+
+// ---- Geteilte Zwischenablage ----
+function share(text, from) {
+  lastText = text;
+  if ($('shared').value !== text) $('shared').value = text;
+  live().forEach((p) => p !== from && p.dc.send(JSON.stringify({ t: 'clip', text })));
+}
+pc.onClip((text) => { if (text.length <= MAX_CLIP) share(text); });
+let typing;
+$('shared').maxLength = MAX_CLIP;
+$('shared').oninput = () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => { const text = $('shared').value; if (text) { pc.setClip(text); share(text); } }, 400);
+};
+function showClip(on) {
+  document.body.classList.toggle('clipping', on);
+  $('clip-note').textContent = `Was hier steht, haben PC und ${live().map((p) => p.name || 'Gerät').join(', ')} gemeinsam. Am PC liegt es schon bereit, einfügen mit Strg+V.`;
+  if (on) $('shared').focus();
+}
+$('clips').onclick = () => showClip(true);
+$('clip-back').onclick = () => showClip(false);
 
 // ---- Umleitung einrichten ----
 async function showRelay(on) {
@@ -255,6 +364,7 @@ $('relay-form').onsubmit = async (e) => {
 };
 
 render();
+pc.screens().then((r) => { room = r; drawMap(); });
 countRelay().catch(console.error);
 pc.relay(); // Zugangsdaten schon holen, damit das erste Gerät nicht darauf wartet
 pc.key().then((k) => (validKey(k) ? pair(k) : freshKey()));

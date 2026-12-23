@@ -35,8 +35,26 @@
   .modes button:hover { background: #EDF0F7; }
   .modes button[aria-pressed=true] { background: var(--main); color: #fff; }
   .modes button:disabled { opacity: .55; cursor: progress; }
-  #use h2 { font-size: 16px; font-weight: 650; margin-top: 24px; }
-  #use p { margin-top: 4px; }
+  #map { position: relative; height: 236px; margin-top: 14px; border-radius: 10px; background: #E7EBF4; overflow: hidden; touch-action: none; }
+  #map > * { position: absolute; border-radius: 5px; }
+  .screen { display: grid; place-items: center; background: #fff; border: 1.5px solid var(--light); font-size: 13px; font-weight: 600; color: var(--muted); }
+  #tile { display: grid; place-items: center; padding: 4px; background: var(--main); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.25; cursor: grab; transition: left .18s, top .18s, width .18s, height .18s, background .18s; }
+  #tile:hover { background: #2B4175; }
+  #tile:disabled { cursor: progress; opacity: .7; }
+  .dragging #tile { cursor: grabbing; transition: none; opacity: .85; box-shadow: 0 6px 16px rgb(20 30 54 / .28); }
+  #target { border: 1.5px dashed var(--main); visibility: hidden; }
+  .dragging #target { visibility: visible; }
+  #touch { background: #6F8850; border-radius: 2px; pointer-events: none; }
+  #explain { margin-top: 10px; min-height: 45px; }
+  #use .when-extend { margin-top: 12px; }
+  #clips { width: 100%; margin-top: 12px; padding: 12px; border: 1.5px solid var(--light); border-radius: 10px; font-weight: 600; color: var(--main); transition: background .18s; }
+  #clips:hover { background: #E7EBF4; }
+  #clip h2 { font-size: 16px; font-weight: 650; }
+  #clip-note { margin-top: 4px; min-height: 45px; }
+  #clip { flex: 1; min-height: 0; flex-direction: column; }
+  #shared { flex: 1; margin: 12px 0 16px; padding: 12px; resize: none; font: inherit; color: var(--dark); background: #fff; border: 1px solid var(--light); border-radius: 8px; user-select: text; caret-color: var(--main); scrollbar-color: var(--light) transparent; }
+  #shared::placeholder { color: var(--muted); opacity: 1; }
+  #shared:focus-visible { outline: 2px solid var(--main); outline-offset: 1px; }
   #add { margin-top: auto; align-self: flex-start; }
   #relay h2 { font-size: 16px; font-weight: 650; }
   #relay > p { margin-top: 4px; }
@@ -52,6 +70,10 @@
   body:not(.relaying) #relay, body.relaying :is(#guide, #use, #more), body.relay-on #relay-setup, body:not(.relay-on) #relay-ready { display: none; }
   body:not(.extended) .when-extend, body:not(.connected) .when-live, body.connected:not(.adding) #guide { display: none; }
   body.connected.adding #use { display: none; }
+  body:not(.clipping) #clip, body.clipping :is(#use, #guide, #more, #net) { display: none; }
+  body.clipping #clip { display: flex; }
+  body:not(.clipping) #clip-back { display: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -81,15 +103,22 @@
       <button data-mode="mirror" title="Spiegeln: iPhone und iPad zeigen deinen Hauptbildschirm.">Spiegeln</button>
       <button data-mode="extend" title="Erweitern: iPhone oder iPad wird ein zusätzlicher Bildschirm.">Erweitern</button>
     </div>
-    <p id="explain" class="muted" style="margin-top:12px"></p>
+    <div id="map" role="group" aria-label="Anordnung der Bildschirme">
+      <div id="target"></div>
+      <button id="tile" title="Ziehen: legt fest, auf welcher Seite des PCs dein Gerät steht. Tastatur: Pfeiltasten."></button>
+      <div id="touch"></div>
+    </div>
+    <p id="explain" class="muted"></p>
     <div class="modes when-extend" role="group" aria-label="Bildqualität">
       <button data-quality="sharp" title="Scharf: nutzt jeden Bildpunkt des Geräts. Scrollen und Bewegungen kommen etwas später an.">Scharf</button>
       <button data-quality="fast" title="Schnell: gut halb so viele Bildpunkte, dafür deutlich weniger Verzögerung.">Schnell</button>
     </div>
-    <h2>Text kopieren</h2>
-    <p class="muted">Am PC kopieren, dann aufs Bild tippen. Umgekehrt auf dem Gerät kopieren und dort „Text an PC“ wählen.</p>
-    <h2>Vollbild</h2>
-    <p class="muted">Tippe auf dem Gerät aufs Bild und dann auf das Vollbild-Zeichen in der Leiste.</p>
+    <button id="clips" title="Zwischenablage: zeigt den Text, den PC und Gerät gemeinsam haben.">Geteilte Zwischenablage öffnen</button>
+  </section>
+  <section id="clip" aria-label="Geteilte Zwischenablage">
+    <h2>Geteilte Zwischenablage</h2>
+    <p id="clip-note" class="muted"></p>
+    <textarea id="shared" aria-label="Geteilter Text" spellcheck="false" placeholder="Schreib oder kopier hier etwas."></textarea>
   </section>
   <section id="relay" aria-label="Verbinden aus anderen Netzen">
     <h2>Verbinden aus anderen Netzen</h2>
@@ -115,12 +144,14 @@
     </div>
   </section>
   <div id="add" class="links" style="margin-left:0">
-    <button id="more" class="when-live">Weiteres Gerät verbinden</button>
+    <button id="clip-back">Zurück</button>
+    <button id="more" class="when-live">Weiteres Gerät</button>
     <button id="net" title="Andere Netze: hilft, wenn „Dieses Netz blockiert die Verbindung“ erscheint.">Andere Netze</button>
   </div>
   <script src="docs/link.js"></script>
   <script src="docs/pair.js"></script>
   <script src="qr.js"></script>
+  <script src="arrange.js"></script>
   <script src="host.js"></script>
 </body>
 </html>

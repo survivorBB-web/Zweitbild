@@ -4,7 +4,9 @@ iPhone oder iPad als Bildschirm für den Windows-PC, direkt im Browser. Beide Ge
 
 - **Spiegeln:** zeigt den Hauptbildschirm.
 - **Erweitern:** das Gerät wird ein zusätzlicher Windows-Bildschirm in passender Größe. „Scharf“ nutzt jeden Bildpunkt des Geräts (höchstens 2560 breit), „Schnell“ gut halb so viele und hat dafür deutlich weniger Verzögerung.
-- **Zwischenablage:** kopierter Text wandert in beide Richtungen.
+- **Anordnen:** Im PC-Fenster zeigt eine Karte PC und Gerät. Der blaue Kasten lässt sich auf die Seite ziehen, auf der das Gerät steht.
+- **Leiste auf dem Gerät:** Der kleine Knopf am rechten Rand öffnet sie. Darin sind Spiegeln/Erweitern, Vollbild und die geteilte Zwischenablage.
+- **Zwischenablage:** kopierter Text wandert in beide Richtungen. Ein gemeinsames Textfeld auf PC und Gerät zeigt ihn und lässt sich auf beiden Seiten bearbeiten.
 
 ## Benutzen
 
@@ -12,7 +14,7 @@ iPhone oder iPad als Bildschirm für den Windows-PC, direkt im Browser. Beide Ge
 2. Beim ersten Mal den QR-Code am PC mit iPhone oder iPad scannen. Er öffnet die Seite in Safari. Dort „Teilen“, dann „Zum Home-Bildschirm“.
 3. Zweitbild vom Home-Bildschirm öffnen und den 6-stelligen Code vom PC eintippen. Das Gerät merkt ihn sich, danach verbindet es sich von selbst.
 
-Ein Tipp aufs Bild blendet die Leiste ein, dort liegt auch der Vollbild-Knopf (auf dem iPhone erlaubt Safari Vollbild nur für das Bild selbst). Text vom PC übernimmt iOS erst beim nächsten Tipp aufs Bild, Text zum PC geht über „Text an PC“ und die Bestätigung „Einfügen“. Beides verlangt Safari so.
+Auf dem iPhone erlaubt Safari Vollbild nur für das Bild selbst, die Leiste ist dann nicht erreichbar. Am PC kopierter Text erscheint sofort im Feld „Zwischenablage“. In die Zwischenablage des Geräts kommt er erst mit einem Tipp aufs Bild oder auf „Kopieren“. „Einfügen“ schickt kopierten Text zum PC, iOS fragt dabei nach. Beides verlangt Safari so.
 
 ## Wie die Verbindung läuft
 
@@ -35,4 +37,4 @@ Bild und Zwischenablage gehen danach direkt von Gerät zu Gerät (WebRTC, versch
 
 [Electron](https://github.com/electron/electron/releases) 41.3.0 nach `electron\` entpacken und mit `electron\electron.exe .` starten. `build.ps1` packt die ZIP-Datei. Ein Tag wie `v1.1.0` auf GitHub baut und veröffentlicht sie automatisch.
 
-Prüfen: Zweitbild starten, dann `electron\electron.exe test\e2e.js`. Der Durchlauf verbindet sich wie ein echtes Gerät und testet Schlüssel, Spiegeln, Erweitern und Zwischenablage. Koppeln per Code und Vollbild prüfen `node test\pair.test.js` und `test\code.js`, den Verbrauchszähler `node test\usage.test.js`. Die Umleitung prüfen `node test\relay.test.js` und, mit einem eigenen kleinen TURN-Server, `test\umleitung.js` (Zweitbild für `code.js` und `umleitung.js` mit `--remote-debugging-port=9333` starten).
+Prüfen: Zweitbild starten, dann `electron\electron.exe test\e2e.js`. Der Durchlauf verbindet sich wie ein echtes Gerät und testet Schlüssel, Spiegeln, Erweitern und Zwischenablage. Koppeln per Code und Vollbild prüfen `node test\pair.test.js` und `test\code.js`, Anordnung, Bildform und geteiltes Textfeld `node test\arrange.test.js` und `test\anordnen.js`, den Verbrauchszähler `node test\usage.test.js`. Die Umleitung prüfen `node test\relay.test.js` und, mit einem eigenen kleinen TURN-Server, `test\umleitung.js` (Zweitbild für `code.js`, `anordnen.js` und `umleitung.js` mit `--remote-debugging-port=9333` starten).

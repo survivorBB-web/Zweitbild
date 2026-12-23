@@ -2,6 +2,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('pc', {
   key: (fresh) => ipcRenderer.invoke('key', fresh),
   mode: (mode, size) => ipcRenderer.invoke('mode', mode, size),
+  screens: () => ipcRenderer.invoke('screens'),
+  onScreens: (fn) => ipcRenderer.on('screens', (_e, room) => fn(room)),
+  arrange: (at) => ipcRenderer.invoke('arrange', at),
   nudge: () => ipcRenderer.send('nudge'),
   relay: () => ipcRenderer.invoke('relay'),
   relayOn: () => ipcRenderer.invoke('relay-on'),

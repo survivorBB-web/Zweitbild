@@ -1,5 +1,5 @@
-# Stellt Auflösung und Skalierung des virtuellen Bildschirms ein (Windows-Funktionen, ohne Adminrechte).
-param([int]$W, [int]$H, [int]$Scale = 100)
+# Stellt Auflösung, Skalierung und Platz des virtuellen Bildschirms ein (Windows-Funktionen, ohne Adminrechte). Was fehlt, bleibt.
+param([int]$W, [int]$H, [int]$Scale, [string]$At) # At: "x,y"
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class Disp {
@@ -20,9 +20,10 @@ public static class Disp {
     var d = new DD(); d.cb = Marshal.SizeOf(d);
     for (int i = 0; EnumDisplayDevicesW(null, i, ref d, 0); i++) if ((d.Flags & 1) != 0 && d.Text.Contains("Virtual Display Driver")) return d.Name;
     return null; }
-  public static int Set(int w, int h) {
+  public static int Set(int w, int h, string at) {
     var name = Find(); if (name == null) return -99;
-    var m = new DM(); m.Size = (short)Marshal.SizeOf(m); m.Fields = 0x180000; m.W = w; m.H = h;
+    var m = new DM(); m.Size = (short)Marshal.SizeOf(m); if (w > 0) { m.Fields = 0x180000; m.W = w; m.H = h; }
+    if (!string.IsNullOrEmpty(at)) { var p = at.Split(','); m.Fields |= 0x20; m.X = int.Parse(p[0]); m.Y = int.Parse(p[1]); }
     return ChangeDisplaySettingsExW(name, ref m, IntPtr.Zero, 1, IntPtr.Zero); }
   static byte[] Info(int type, int size, byte[] paths, int at) {
     var b = new byte[size]; BitConverter.GetBytes(type).CopyTo(b, 0); BitConverter.GetBytes(size).CopyTo(b, 4); Array.Copy(paths, at, b, 8, 12); return b; }
@@ -42,8 +43,10 @@ public static class Disp {
     return "nicht gefunden"; }
 }
 '@
-$code = [Disp]::Set($W, $H)
-Start-Sleep -Milliseconds 300
-$wrong = [Disp]::Scale($Scale)
-if ($wrong) { [Console]::Error.WriteLine("Skalierung: $wrong") }
+$code = [Disp]::Set($W, $H, $At)
+if ($Scale) {
+  Start-Sleep -Milliseconds 300
+  $wrong = [Disp]::Scale($Scale)
+  if ($wrong) { [Console]::Error.WriteLine("Skalierung: $wrong") }
+}
 exit $code

@@ -48,16 +48,30 @@
 
   <button id="toast" aria-live="polite" hidden></button>
 
-  <nav id="bar" inert>
-    <div class="modes" role="group" aria-label="Bildschirm">
-      <button data-mode="mirror" title="Spiegeln: zeigt den Hauptbildschirm deines PCs.">Spiegeln</button>
-      <button data-mode="extend" title="Erweitern: dieses Gerät wird ein zusätzlicher Bildschirm für den PC.">Erweitern</button>
-    </div>
-    <button id="send" title="Text an PC: legt den kopierten Text dieses Geräts in die Zwischenablage des PCs. Tastatur: Cmd+V oder Strg+V.">Text an PC</button>
-    <button id="full" title="Vollbild: blendet die Leisten von Safari aus. Noch einmal tippen beendet es." aria-label="Vollbild" aria-pressed="false" hidden>
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+  <div id="dock">
+    <button id="knob" aria-label="Leiste" aria-expanded="false" aria-controls="side">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
-  </nav>
+    <aside id="side" aria-label="Leiste" inert>
+      <div class="modes" role="group" aria-label="Bildschirm">
+        <button data-mode="mirror">Spiegeln</button>
+        <button data-mode="extend">Erweitern</button>
+      </div>
+      <button id="full" class="row" role="switch" aria-checked="false">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+        <span>Vollbild</span><i class="switch"></i>
+      </button>
+      <button id="clips" class="row" aria-expanded="false" aria-controls="clip">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H6v15h12V5h-3M9 3h6v4H9z"/></svg>
+        <span>Zwischenablage</span>
+        <svg class="more" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+      </button>
+      <div id="clip" hidden>
+        <textarea id="shared" aria-label="Geteilter Text" placeholder="Mit dem PC geteilter Text" autocapitalize="off" spellcheck="false"></textarea>
+        <div class="pair"><button id="take">Kopieren</button><button id="send">Einfügen</button></div>
+      </div>
+    </aside>
+  </div>
 
   <script src="link.js"></script>
   <script src="pair.js"></script>
