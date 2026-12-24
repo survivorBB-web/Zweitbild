@@ -1,5 +1,6 @@
 // Durchlauf mit dem echten Programm: Zweitbild muss laufen. Start: electron\electron.exe test\e2e.js [Adresse der Seite]
 // Die Zwischenablage der Testseite ist nachgebaut, weil sie sonst dieselbe wie die des PCs wäre.
+require('./still.js');
 const { app, BrowserWindow, clipboard, screen } = require('electron');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

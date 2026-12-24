@@ -1,5 +1,6 @@
 // Mehrere Geräte zugleich mit eigener Aufgabe, Stream Deck, Soundboard. Zweitbild vorher mit --remote-debugging-port=9333 starten, dann:
 // electron\electron.exe test\geraete.js <Datenordner> [erweitern]   Mit „erweitern“ schaltet der Test den zweiten Bildschirm ein.
+require('./still.js');
 const { app, BrowserWindow, session } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'zb-ger-')));

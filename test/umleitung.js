@@ -1,5 +1,6 @@
 // Prüft den Umweg über einen Umleitungsserver. Zweitbild vorher mit --remote-debugging-port=9333 starten,
 // dann: electron\electron.exe test\umleitung.js
+require('./still.js');
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const turn = require('./turn.js');

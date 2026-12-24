@@ -1,4 +1,5 @@
 // Karte schieben und Bildform. Zweitbild vorher mit --remote-debugging-port=9333 starten, dann: electron\electron.exe test\anordnen.js <Datenordner>
+require('./still.js');
 const { app, BrowserWindow, screen } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'zb-map-')));

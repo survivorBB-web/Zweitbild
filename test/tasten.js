@@ -1,5 +1,6 @@
 // Drücken, Öffnen, Screenshot: prüft das Hilfsprogramm am echten Windows. Zweitbild vorher mit --remote-debugging-port=9333 starten, dann: electron\electron.exe test\tasten.js
 // Mit „fenster <Datei>“ ist dieses Skript selbst das Programm, das geöffnet wird: Es stellt sich auf den zweiten Bildschirm und meldet, wo es landet.
+require('./still.js');
 const { app, BrowserWindow, globalShortcut, screen, shell } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zb-tast-'));

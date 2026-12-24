@@ -1,4 +1,5 @@
 // Geteilte Zwischenablage: Senden, Verlauf, Live. Zweitbild vorher mit --remote-debugging-port=9333 starten, dann: electron\electron.exe test\ablage.js <Datenordner>
+require('./still.js');
 const { app, BrowserWindow, clipboard } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'zb-clip-')));
