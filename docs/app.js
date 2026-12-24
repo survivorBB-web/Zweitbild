@@ -1,5 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const video = $('screen'), root = document.documentElement;
+let me = localStorage.getItem('geraet'); // Kennung, damit sich der PC die Aufgabe dieses Geräts merkt
+if (!validKey(me)) localStorage.setItem('geraet', me = newKey());
 let relay = [], key, pc, dc, run = 0, lastPong = 0, clipFromPc = null, toastTimer, wake;
 
 // ---- Anzeige ----
@@ -66,7 +68,8 @@ async function attempt(mine) {
     const ready = new Promise((r) => { c.onopen = r; });
     await p.setLocalDescription(await p.createOffer());
     await Promise.all([gathered(p), within(open, 8000, 'offline')]);
-    await link.send({ t: 'offer', id, sdp: p.localDescription.sdp });
+    if (mine !== run) return; // inzwischen läuft ein neuerer Versuch, dessen Verbindung darf dieser nicht ersetzen
+    await link.send({ t: 'offer', id, device: me, at: Date.now(), sdp: p.localDescription.sdp });
     const { sdp, relay: servers } = await within(answer, 9000, 'silent');
     relay = servers || []; // fehlt bei einer älteren PC-App
     await p.setRemoteDescription({ type: 'answer', sdp });
@@ -81,10 +84,11 @@ async function attempt(mine) {
   } finally { link?.close(); }
 }
 
+const device = () => (/iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? 'iPad' : 'Browser');
 const problems = {
   offline: ['Kein Internet', 'Die Vermittlung ist nicht erreichbar. Prüfe WLAN oder mobile Daten.'],
   silent: ['Dein PC antwortet nicht', 'Läuft Zweitbild auf dem PC, und ist er mit dem Internet verbunden? Hast du am PC alle Geräte abgemeldet, gib einen neuen Code ein.'],
-  blocked: ['Dieses Netz blockiert die Verbindung', 'Klick am PC in Zweitbild auf „Andere Netze“ und richte die Umleitung ein. Oder verbinde PC und Gerät mit demselben WLAN.'],
+  blocked: ['Dieses Netz blockiert die Verbindung', device() === 'iPhone' ? 'Gibt dieses iPhone dem PC das Internet? Dann lass es am Hotspot und verbinde es nicht mit dem WLAN des PCs. Klick am PC in Zweitbild auf „Andere Netze“ und richte die Umleitung ein.' : 'Klick am PC in Zweitbild auf „Andere Netze“ und richte die Umleitung ein. Oder verbinde PC und Gerät mit demselben WLAN.'],
   stuck: ['Dieses Netz blockiert die Verbindung', 'Auch die Umleitung kommt hier nicht durch. Wechsle auf diesem Gerät zwischen WLAN und mobilen Daten.'],
 };
 
@@ -103,7 +107,6 @@ async function connect() {
 }
 
 const say = (obj) => { if (dc?.readyState === 'open') { dc.send(JSON.stringify(obj)); return true; } return false; };
-const device = () => (/iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? 'iPad' : 'Browser');
 
 setInterval(() => {
   if (document.hidden || !root.classList.contains('live')) return;
@@ -120,9 +123,13 @@ async function stayAwake() { try { wake = await navigator.wakeLock?.request('scr
 
 // ---- Nachrichten vom PC ----
 function onMessage(m) {
+  if (padMessage(m)) return;
   if (m.t === 'pong') lastPong = Date.now();
   if (m.t === 'state') {
+    setPads(m.mode);
+    showFull();
     document.querySelectorAll('[data-mode]').forEach((b) => {
+      if (b.dataset.mode === 'deck' || b.dataset.mode === 'sound') b.hidden = !m.pads; // PC-Apps vor 1.6 kennen das nicht
       b.setAttribute('aria-pressed', b.dataset.mode === m.mode);
       b.disabled = m.busy;
     });
@@ -206,7 +213,6 @@ $('clips').onclick = () => { $('clip').hidden = !$('clip').hidden; $('clips').se
 const enter = root.requestFullscreen || root.webkitRequestFullscreen;
 const pageFull = () => document.fullscreenElement || document.webkitFullscreenElement;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-$('full').hidden = !enter && !video.webkitEnterFullscreen;
 $('full').onclick = async () => {
   try {
     if (pageFull()) return await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -218,7 +224,10 @@ $('full').onclick = async () => {
     video.webkitEnterFullscreen();
   } catch { toast('Vollbild geht hier nicht'); }
 };
-const showFull = () => { $('full').setAttribute('aria-checked', !!pageFull() || !!video.webkitDisplayingFullscreen); resized(); };
+const showFull = () => {
+  $('full').hidden = !enter && (!video.webkitEnterFullscreen || !!padRole); // auf dem iPhone kann nur das Bild selbst Vollbild
+  $('full').setAttribute('aria-checked', !!pageFull() || !!video.webkitDisplayingFullscreen); resized();
+};
 for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, showFull);
 video.addEventListener('webkitbeginfullscreen', showFull);
 video.addEventListener('webkitendfullscreen', () => { showFull(); video.play().catch(() => {}); });

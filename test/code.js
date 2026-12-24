@@ -45,12 +45,13 @@ app.whenReady().then(async () => {
   await sleep(500);
   await js("document.getElementById('full').click()");
   check('Vollbild aus', await until('!document.fullscreenElement', 3000));
-  await js("say({ t: 'hello', name: 'iPad', w: 820, h: 1180, d: 2 }); document.querySelector('[data-mode=extend]').click()");
   const chosen = await host('quality');
   await host("document.querySelector('[data-quality=sharp]').click()");
+  while (await host('busy')) await sleep(100); // beim Umschalten sind die Knöpfe gesperrt
+  await js("say({ t: 'hello', name: 'iPad', w: 820, h: 1180, d: 2 }); document.querySelector('[data-mode=extend]').click()");
   const size = async (w, h) => { // auch warten, bis die Knöpfe am PC wieder frei sind
     const ok = await until(`video.videoWidth === ${w} && video.videoHeight === ${h}`, 20000);
-    if (!ok) console.log('       statt dessen', await js("video.videoWidth + ' × ' + video.videoHeight"), await host("JSON.stringify({ mode, busy, error, spur: stream?.getVideoTracks()[0].getSettings(), zustand: stream?.getVideoTracks()[0].readyState })"));
+    if (!ok) console.log('       statt dessen', await js("video.videoWidth + ' × ' + video.videoHeight"), await host("JSON.stringify({ extended, busy, error, spur: streams.extend?.getVideoTracks()[0].getSettings() })"));
     while (await host('busy')) await sleep(100);
     return ok;
   };

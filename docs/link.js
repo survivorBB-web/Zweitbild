@@ -49,7 +49,7 @@ function mqtt(url, topic, onData, onState) {
       if (Date.now() - heard > 70000) ws.close();
       else if (ready) ws.send(new Uint8Array([0xc0, 0]));
     }, 30000);
-    ws.onclose = () => { ready = false; if (closed) return; onState(); timer = setTimeout(connect, 5000); };
+    ws.onclose = () => { ready = false; if (closed) return; onState(); timer = setTimeout(connect, 2000); };
   };
   connect();
   return {

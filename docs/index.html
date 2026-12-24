@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob: mediastream:; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob: mediastream:; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Zweitbild</title>
@@ -18,6 +18,15 @@
 </head>
 <body>
   <video id="screen" muted playsinline autoplay disablepictureinpicture></video>
+
+  <section id="pads" aria-label="Tasten" hidden>
+    <div id="bar">
+      <button id="hush">Alle stoppen</button>
+      <button id="mute" aria-pressed="false">Mikro an</button>
+    </div>
+    <p id="none"></p>
+    <div id="grid"></div>
+  </section>
 
   <main id="panel">
     <h1 id="title">Verbinde mit deinem PC</h1>
@@ -56,6 +65,8 @@
       <div class="modes" role="group" aria-label="Bildschirm">
         <button data-mode="mirror">Spiegeln</button>
         <button data-mode="extend">Erweitern</button>
+        <button data-mode="deck" hidden>Stream Deck</button>
+        <button data-mode="sound" hidden>Soundboard</button>
       </div>
       <button id="full" class="row" role="switch" aria-checked="false">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
@@ -80,6 +91,7 @@
   <script src="link.js"></script>
   <script src="pair.js"></script>
   <script src="clips.js"></script>
+  <script src="pads.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

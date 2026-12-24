@@ -32,7 +32,7 @@ app.whenReady().then(async () => {
   const vdd = () => { const d = screen.getAllDisplays().find((x) => /VDD/i.test(x.label)); return d && { ...screen.dipToScreenRect(null, d.bounds), scale: d.scaleFactor }; };
   // Zieht den Kasten mit der Maus auf einen Punkt der Karte (0..1).
   const drag = async (fx, fy, name) => {
-    const p = await host("(() => { const t = $('tile').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { x: t.x + t.width / 2, y: t.y + t.height / 2, mx: m.x, my: m.y, mw: m.width, mh: m.height }; })()");
+    const p = await host("(() => { const t = live()[0].tile.getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { x: t.x + t.width / 2, y: t.y + t.height / 2, mx: m.x, my: m.y, mw: m.width, mh: m.height }; })()");
     const to = { x: p.mx + p.mw * fx, y: p.my + p.mh * fy }, mouse = (type, x, y) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     await mouse('mousePressed', p.x, p.y);
     for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', p.x + (to.x - p.x) * i / 8, p.y + (to.y - p.y) * i / 8); await sleep(20); }
@@ -54,7 +54,7 @@ app.whenReady().then(async () => {
     if (x) await drag(x, y);
     await until(async () => vdd() && beside[side](vdd()), 6000);
     const v = vdd();
-    check(`Kasten nach ${side} gezogen: Windows legt den Bildschirm dorthin`, !!v && beside[side](v) && await host('mode') === 'extend', JSON.stringify(v));
+    check(`Kasten nach ${side} gezogen: Windows legt den Bildschirm dorthin`, !!v && beside[side](v) && await host('extended'), JSON.stringify(v));
     check('  Bild kommt danach vom zweiten Bildschirm', !!v && await picture());
     check('  Text nennt die Seite', (await host("$('explain').textContent")).includes({ links: 'linken', oben: 'oberen', unten: 'unteren', rechts: 'rechten' }[side]));
   }

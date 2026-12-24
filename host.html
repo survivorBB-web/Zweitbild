@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob: mediastream:; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884">
 <title>Zweitbild</title>
 <style>
   :root { --main: #354F8C; --light: #8C99B8; --dark: #141E36; --accent: #BBCF9E; --paper: #F3F5FA; --muted: #55607C; }
@@ -30,35 +30,71 @@
   button:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
   .links button { padding: 6px 2px; color: var(--main); text-decoration: underline; text-decoration-color: var(--light); text-underline-offset: 4px; }
   .links button:hover { text-decoration-color: currentColor; }
-  .modes { display: flex; margin-top: 18px; padding: 4px; gap: 4px; border-radius: 10px; background: #DFE4F0; }
+  .modes { display: flex; margin-top: 10px; padding: 4px; gap: 4px; border-radius: 10px; background: #DFE4F0; }
   .modes button { flex: 1; padding: 11px 8px; border-radius: 7px; font-weight: 600; color: var(--main); transition: background .18s, color .18s; }
   .modes button:hover { background: #EDF0F7; }
   .modes button[aria-pressed=true] { background: var(--main); color: #fff; }
   .modes button:disabled { opacity: .55; cursor: progress; }
-  #map { position: relative; height: 236px; margin-top: 14px; border-radius: 10px; background: #E7EBF4; overflow: hidden; touch-action: none; }
+  #room { margin-top: 12px; border-radius: 10px; background: #E7EBF4; overflow: hidden; }
+  #map { position: relative; height: 196px; overflow: hidden; touch-action: none; }
   #map > * { position: absolute; border-radius: 5px; }
   .screen { display: grid; place-items: center; background: #fff; border: 1.5px solid var(--light); font-size: 13px; font-weight: 600; color: var(--muted); }
-  #tile { display: grid; place-items: center; padding: 4px; background: var(--main); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.25; cursor: grab; transition: left .18s, top .18s, width .18s, height .18s, background .18s; }
-  #tile:hover { background: #2B4175; }
-  #tile:disabled { cursor: progress; opacity: .7; }
-  .dragging #tile { cursor: grabbing; transition: none; opacity: .85; box-shadow: 0 6px 16px rgb(20 30 54 / .28); }
+  .tile { display: grid; place-items: center; padding: 4px; background: var(--main); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.25; cursor: grab; transition: left .18s, top .18s, width .18s, height .18s, background .18s; }
+  #map .tile { border-radius: 5px; }
+  .tile:hover { background: #2B4175; }
+  .tile[aria-pressed=true] { box-shadow: inset 0 0 0 2.5px var(--accent); }
+  #helpers { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px; }
+  #helpers .tile { cursor: pointer; padding: 7px 12px; border-radius: 7px; transition: background .18s; }
+  [hidden] { display: none !important; }
+  #helpers .tile:disabled, .tile:disabled { cursor: progress; opacity: .7; }
+  .tile.held { z-index: 2; cursor: grabbing; transition: none; opacity: .85; box-shadow: 0 6px 16px rgb(20 30 54 / .28); }
   #target { border: 1.5px dashed var(--main); visibility: hidden; }
   .dragging #target { visibility: visible; }
   #touch { background: #6F8850; border-radius: 2px; pointer-events: none; }
-  #explain { margin-top: 10px; min-height: 45px; }
-  #use .when-extend { margin-top: 12px; }
-  #clips { width: 100%; margin-top: 12px; padding: 12px; border: 1.5px solid var(--light); border-radius: 10px; font-weight: 600; color: var(--main); transition: background .18s; }
-  #clips:hover { background: #E7EBF4; }
-  #clip h2 { font-size: 16px; font-weight: 650; }
-  #clip { flex: 1; min-height: 0; flex-direction: column; }
-  #live { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 0; text-align: left; font-weight: 600; }
-  #live small { flex: 1; font-size: 13px; font-weight: 400; color: var(--muted); }
+  #explain { margin-top: 8px; }
+  #who { margin-top: 12px; font-size: 16px; font-weight: 650; }
+  #roles { flex-wrap: wrap; margin-top: 6px; }
+  #roles button { flex: 1 0 calc(50% - 2px); padding: 9px 8px; }
+  #explain { min-height: 45px; }
+  .modes.slim button { padding: 7px 8px; }
+  .doors { display: flex; gap: 8px; margin-top: 12px; }
+  .doors button, .soft { flex: 1; padding: 10px 6px; border: 1.5px solid var(--light); border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--main); transition: background .18s; }
+  .doors button:hover, .soft:hover { background: #E7EBF4; }
+  .view h2 { font-size: 16px; font-weight: 650; }
+  .view { flex: 1; min-height: 0; flex-direction: column; }
+  .toggle { width: 100%; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 0; text-align: left; font-weight: 600; }
+  .toggle small { flex: 1; font-size: 13px; font-weight: 400; color: var(--muted); }
   .switch { flex: none; width: 40px; height: 24px; padding: 3px; border-radius: 12px; background: #7C89AB; transition: background .18s; }
   .switch::before { content: ''; display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .18s; }
   [aria-checked=true] .switch { background: var(--main); }
   [aria-checked=true] .switch::before { transform: translateX(16px); }
   #shared { flex: none; height: 104px; margin-top: 6px; padding: 10px 12px; resize: none; font: inherit; color: var(--dark); background: #fff; border: 1px solid var(--light); border-radius: 8px; user-select: text; caret-color: var(--main); scrollbar-color: var(--light) transparent; }
   #clip .primary { margin-top: 10px; }
+  .toggle.solo { justify-content: space-between; margin-top: 0; padding: 6px 0; }
+  .field { display: grid; grid-template-columns: 138px 1fr; align-items: center; gap: 10px; margin-top: 8px; font-size: 14px; font-weight: 600; }
+  select, .line { min-width: 0; width: 100%; height: 36px; padding: 0 10px; font: inherit; font-size: 14px; font-weight: 400; color: var(--dark); background: #fff; border: 1px solid var(--light); border-radius: 7px; caret-color: var(--main); user-select: text; }
+  select:focus-visible, .line:focus-visible, input[type=range]:focus-visible { outline: 2px solid var(--main); outline-offset: 1px; }
+  input[type=range] { width: 100%; height: 24px; accent-color: var(--main); }
+  .hint { margin-top: 2px; font-size: 13px; }
+  .view .note { min-height: 20px; margin-top: 6px; font-size: 13px; color: #96322C; }
+  .scroll { flex: 1; min-height: 0; margin: 6px -8px 10px; padding: 0 8px; list-style: none; overflow-y: auto; scrollbar-color: var(--light) transparent; }
+  #sound-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
+  #sound-list button { width: 100%; height: 40px; padding: 0 10px; border-radius: 7px; background: #DFE4F0; font-size: 13px; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sound-list button:hover { background: #D3DAEA; }
+  #sound-list button[aria-pressed=true] { background: var(--accent); }
+  .adders { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .adders select { height: auto; border: 1.5px solid var(--light); border-radius: 9px; background: none; color: var(--main); font-weight: 600; text-align: center; }
+  #new { display: flex; gap: 6px; margin-top: 8px; }
+  #new .primary { margin: 0; padding: 0 14px; }
+  #deck-list li { display: flex; align-items: center; gap: 2px; padding: 6px 0; border-bottom: 1px solid #D9DFEC; }
+  #deck-list div { flex: 1; min-width: 0; }
+  #deck-list input { display: block; width: 100%; padding: 1px 6px; margin-left: -6px; font: inherit; font-weight: 600; color: inherit; background: none; border: 0; border-radius: 5px; user-select: text; }
+  #deck-list input:hover { background: #E7EBF4; }
+  #deck-list input:focus { background: #fff; outline: 2px solid var(--main); }
+  #deck-list small { display: block; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #deck-list button { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+  #deck-list button:hover { background: #E7EBF4; color: var(--dark); }
+  #deck-list button:disabled { opacity: .3; cursor: default; background: none; }
   #clip-note { margin-top: 12px; min-height: 23px; font-size: 13px; }
   #items { flex: 1; min-height: 0; margin: 6px -8px 10px; padding: 0; list-style: none; overflow-y: auto; scrollbar-color: var(--light) transparent; }
   #items button { display: block; width: 100%; padding: 9px 8px; text-align: left; border-radius: 7px; }
@@ -81,15 +117,15 @@
   .primary:disabled { opacity: .55; cursor: progress; }
   #relay-note { min-height: 44px; margin-top: 10px; color: #96322C; }
   body:not(.relaying) #relay, body.relaying :is(#guide, #use, #more), body.relay-on #relay-setup, body:not(.relay-on) #relay-ready { display: none; }
-  body:not(.extended) .when-extend, body:not(.connected) .when-live, body.connected:not(.adding) #guide { display: none; }
+  body:not(.picture) .when-picture, body:not(.extended) .when-extend, body:not(.connected) .when-live, body.connected:not(.adding) #guide { display: none; }
   body.connected.adding #use { display: none; }
-  body:not(.clipping) #clip, body.clipping :is(#use, #guide, #more, #net) { display: none; }
-  body.clipping #clip { display: flex; }
-  body:not(.clipping) #clip-back, body:not(.clipping.items) #clip-clear { display: none; }
+  .view, body:not([data-view='']) :is(#use, #guide, #relay, #more, #net) { display: none; }
+  [data-view=clip] #clip, [data-view=deck] #deck, [data-view=sound] #sound { display: flex; }
+  [data-view=''] #back, body:not([data-view=clip].items) #clip-clear, body:not([data-view=sound]) .when-sound { display: none; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
-<body>
+<body data-view="">
   <h1>Zweitbild</h1>
   <p id="status" role="status">Startet …</p>
 
@@ -112,29 +148,68 @@
   </section>
 
   <section id="use" class="when-live" aria-label="Benutzen">
-    <div class="modes" role="group" aria-label="Bildschirm">
-      <button data-mode="mirror" title="Spiegeln: iPhone und iPad zeigen deinen Hauptbildschirm.">Spiegeln</button>
-      <button data-mode="extend" title="Erweitern: iPhone oder iPad wird ein zusätzlicher Bildschirm.">Erweitern</button>
+    <div id="room">
+      <div id="map" role="group" aria-label="Anordnung der Bildschirme">
+        <div id="target"></div>
+        <div id="touch"></div>
+      </div>
+      <div id="helpers" role="group" aria-label="Geräte ohne Bild"></div>
     </div>
-    <div id="map" role="group" aria-label="Anordnung der Bildschirme">
-      <div id="target"></div>
-      <button id="tile" title="Ziehen: legt fest, auf welcher Seite des PCs dein Gerät steht. Tastatur: Pfeiltasten."></button>
-      <div id="touch"></div>
+    <h2 id="who"></h2>
+    <div id="roles" class="modes" role="group" aria-labelledby="who">
+      <button data-role="mirror" title="Spiegeln: Das Gerät zeigt deinen Hauptbildschirm.">Spiegeln</button>
+      <button data-role="extend" title="Erweitern: Das Gerät wird ein zusätzlicher Bildschirm.">Erweitern</button>
+      <button data-role="deck" title="Stream Deck: Das Gerät zeigt Tasten, die am PC etwas auslösen.">Stream Deck</button>
+      <button data-role="sound" title="Soundboard: Das Gerät zeigt deine Sounds zum Antippen.">Soundboard</button>
     </div>
     <p id="explain" class="muted"></p>
-    <div class="modes when-extend" role="group" aria-label="Bildqualität">
-      <button data-quality="sharp" title="Scharf: nutzt jeden Bildpunkt des Geräts. Scrollen und Bewegungen kommen etwas später an.">Scharf</button>
-      <button data-quality="fast" title="Schnell: gut halb so viele Bildpunkte, dafür deutlich weniger Verzögerung.">Schnell</button>
+    <div class="modes slim when-picture" role="group" aria-label="Bildqualität">
+      <button data-quality="sharp" title="Scharf: 60 Bilder je Sekunde, nutzt jeden Bildpunkt des Geräts.">Scharf</button>
+      <button data-quality="fast" class="when-extend" title="Schnell: gut halb so viele Bildpunkte, dafür deutlich weniger Verzögerung.">Schnell</button>
+      <button data-quality="save" title="Sparsam: 30 statt 60 Bilder je Sekunde. Entlastet den PC, Bewegungen wirken weniger flüssig.">Sparsam</button>
     </div>
-    <button id="clips" title="Zwischenablage: zeigt den Text, den PC und Gerät gemeinsam haben.">Geteilte Zwischenablage öffnen</button>
+    <div class="doors">
+      <button id="clips" data-open="clip" title="Zwischenablage: Text, den PC und Geräte gemeinsam haben.">Zwischenablage</button>
+      <button data-open="deck" title="Stream Deck: Tasten hinzufügen, umbenennen und sortieren.">Stream Deck</button>
+      <button data-open="sound" title="Soundboard: Sounds, Lautstärke und virtuelles Mikrofon.">Soundboard</button>
+    </div>
   </section>
-  <section id="clip" aria-label="Geteilte Zwischenablage">
+  <section id="clip" class="view" aria-label="Geteilte Zwischenablage">
     <h2>Geteilte Zwischenablage</h2>
-    <button id="live" role="switch" aria-checked="false" title="Live: Am PC kopierter Text wird sofort gesendet, und beim Tippen schreibt das andere Gerät mit."><span>Live</span><small></small><i class="switch"></i></button>
+    <button id="live" class="toggle" role="switch" aria-checked="false" title="Live: Am PC kopierter Text wird sofort gesendet, und beim Tippen schreibt das andere Gerät mit."><span>Live</span><small></small><i class="switch"></i></button>
     <textarea id="shared" aria-label="Text zum Senden" spellcheck="false" placeholder="Text schreiben oder einfügen"></textarea>
     <button id="send" class="primary" title="Senden: schickt den Text an dein Gerät. Tastatur: Strg+Enter.">Senden</button>
     <p id="clip-note" role="status" class="muted"></p>
     <ul id="items" aria-label="Verlauf"></ul>
+  </section>
+  <section id="deck" class="view" aria-label="Stream Deck einrichten">
+    <h2>Stream Deck</h2>
+    <p class="muted hint">Diese Tasten zeigt jedes Gerät mit der Aufgabe „Stream Deck“.</p>
+    <div class="adders" role="group" aria-label="Taste hinzufügen">
+      <button id="add-open" class="soft" title="Programm: öffnet ein Programm, Spiel oder eine Datei auf dem Hauptbildschirm.">Programm</button>
+      <button id="add-web" class="soft" title="Webseite: öffnet eine Adresse in deinem Browser.">Webseite</button>
+      <button id="add-keys" class="soft" title="Tastenkürzel: drückt Tasten am PC, zum Beispiel für Discord oder OBS.">Tastenkürzel</button>
+      <select id="add-ready" aria-label="Fertige Taste hinzufügen" title="Fertige Taste: Musik, Lautstärke, Mikro und Windows."></select>
+    </div>
+    <form id="new" hidden>
+      <input id="new-what" class="line" autocomplete="off" spellcheck="false">
+      <button class="primary">Hinzufügen</button>
+    </form>
+    <p id="deck-note" class="note" role="status"></p>
+    <ul id="deck-list" class="scroll" aria-label="Tasten"></ul>
+  </section>
+  <section id="sound" class="view" aria-label="Soundboard einrichten">
+    <h2>Soundboard und Mikrofon</h2>
+    <button id="mix" class="toggle" role="switch" aria-checked="false" title="Virtuelles Mikrofon: schickt deine Stimme und die Sounds zusammen an andere."><span>Virtuelles Mikrofon</span><small></small><i class="switch"></i></button>
+    <p class="muted hint">Wähle in Discord oder im Spiel als Mikrofon „CABLE Output“. Schalte dort Rauschunterdrückung und Echounterdrückung aus, sonst filtern sie die Sounds weg.</p>
+    <label class="field">Dein Mikrofon <select id="mic"></select></label>
+    <label class="field">Dein Kopfhörer <select id="ear"></select></label>
+    <label class="field">Sounds bei dir <input id="vol-ears" type="range" min="0" max="100"></label>
+    <label class="field">Sounds bei anderen <input id="vol-cable" type="range" min="0" max="100"></label>
+    <button id="muted" class="toggle solo" role="switch" aria-checked="false" title="Mikro stumm: Andere hören nur noch die Sounds."><span>Mikro stumm</span><i class="switch"></i></button>
+    <button id="calm" class="toggle solo" role="switch" aria-checked="false" title="Rauschen dämpfen: filtert Lüfter und Tastatur aus deiner Stimme, die Sounds bleiben unberührt."><span>Rauschen im Mikro dämpfen</span><i class="switch"></i></button>
+    <p id="sound-note" class="note" role="status"></p>
+    <ul id="sound-list" class="scroll" aria-label="Sounds"></ul>
   </section>
   <section id="relay" aria-label="Verbinden aus anderen Netzen">
     <h2>Verbinden aus anderen Netzen</h2>
@@ -160,7 +235,9 @@
     </div>
   </section>
   <div id="add" class="links" style="margin-left:0">
-    <button id="clip-back">Zurück</button>
+    <button id="back" data-open="">Zurück</button>
+    <button id="sound-folder" class="when-sound" title="Sounds hinzufügen: öffnet den Ordner, leg dort deine Dateien hinein.">Sounds hinzufügen</button>
+    <button id="sound-stop" class="when-sound" title="Stopp: beendet alle Sounds.">Alle stoppen</button>
     <button id="clip-clear" title="Verlauf leeren: löscht die Texte auf PC und Gerät.">Verlauf leeren</button>
     <button id="more" class="when-live">Weiteres Gerät</button>
     <button id="net" title="Andere Netze: hilft, wenn „Dieses Netz blockiert die Verbindung“ erscheint.">Andere Netze</button>
@@ -170,6 +247,8 @@
   <script src="docs/clips.js"></script>
   <script src="qr.js"></script>
   <script src="arrange.js"></script>
+  <script src="deck.js"></script>
+  <script src="sound.js"></script>
   <script src="host.js"></script>
 </body>
 </html>

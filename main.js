@@ -2,10 +2,12 @@ const { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, net, po
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const relay = require('./relay.js');
 const usage = require('./usage.js');
 const { place } = require('./arrange.js');
+const deck = require('./deck.js');
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,20 +15,23 @@ const DATA = app.isPackaged ? app.getPath('userData') : path.join(__dirname, 'da
 const KEY = path.join(DATA, 'schluessel.txt');
 const RELAY = path.join(DATA, 'umleitung'); // von Windows für dieses Benutzerkonto verschlüsselt
 const PLACE = path.join(DATA, 'anordnung.json'); // Mittelpunkt des zweiten Bildschirms, von Hand geschoben
+const SOUNDS = path.join(DATA, 'sounds');
+const DECK = path.join(DATA, 'tasten.json');
 const ON_FLAG = path.join(DATA, 'erweitern-an');
 const VDD_XML = 'C:\\VirtualDisplayDriver\\vdd_settings.xml';
 const SYS = path.join(process.env.SystemRoot, 'System32');
 
-fs.mkdirSync(DATA, { recursive: true });
+fs.mkdirSync(SOUNDS, { recursive: true });
 if (!app.isPackaged) app.setPath('userData', path.join(DATA, 'electron'));
 // WebRtcHide…: sonst findet Safari den PC im eigenen WLAN schlechter.
 // …Wgc…: Die ältere Aufnahme von Windows ist schneller. Je drei Läufe, zusammen mit der gelösten Bremse: Scrollen 143 auf 105 ms, 38 auf 57 Bilder/s.
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns,AllowWgcScreenCapturer,WebRtcAllowWgcScreenCapturer');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // Sounds startet das iPhone, nicht ein Klick in diesem Fenster
 app.commandLine.appendSwitch('webrtc-max-cpu-consumption-percentage', '100'); // Aufnahme nicht auf halbe Zeit bremsen
 // Ohne diese Vorgabe puffert der Browser gemessen bis zu 0,7 s, die Maus schwimmt dann.
 app.commandLine.appendSwitch('force-fieldtrials', 'WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/');
 
-let win, mode = 'mirror';
+let win, mode = 'mirror', source = 'mirror'; // source: welchen Bildschirm die nächste Aufnahme zeigt
 
 // ---- Zweiter Bildschirm ----
 // Nutzt den Virtual Display Driver und die zwei Windows-Aufgaben, die TwinDesk beim Einrichten angelegt hat.
@@ -103,6 +108,7 @@ ipcMain.handle('mode', async (_e, next, size) => {
   try { await setMode(next, size); return { mode }; } catch (e) { return { mode, error: e.message }; }
 });
 
+ipcMain.handle('source', (_e, which) => { source = which; });
 ipcMain.handle('screens', () => screens());
 ipcMain.handle('arrange', (_e, { cx, cy }) => {
   if (![cx, cy].every(Number.isFinite)) return;
@@ -114,8 +120,8 @@ ipcMain.handle('arrange', (_e, { cx, cy }) => {
 });
 
 // Die Aufnahme liefert nur Bilder, wenn sich etwas ändert. Auf einem ruhigen Bildschirm hilft ein kurz blinkender Punkt in der Ecke.
-ipcMain.on('nudge', async () => {
-  const { x, y } = ((mode === 'extend' && virtual()) || screen.getPrimaryDisplay()).bounds;
+ipcMain.on('nudge', async (_e, which) => {
+  const { x, y } = ((which === 'extend' && virtual()) || screen.getPrimaryDisplay()).bounds;
   const dot = new BrowserWindow({ x, y, width: 2, height: 2, frame: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, resizable: false, show: false });
   dot.showInactive();
   for (const color of ['#000000', '#808080', '#000000', '#808080']) { dot.setBackgroundColor(color); await sleep(100); }
@@ -138,10 +144,92 @@ ipcMain.handle('allow', async () => {
   if (win.isMinimized()) win.restore();
   win.flashFrame(true);
   const { response } = await dialog.showMessageBox(win, { type: 'question', title: 'Zweitbild', message: 'Neues Gerät verbinden?',
-    detail: 'Jemand hat den richtigen Code eingegeben. Klick nur auf „Verbinden“, wenn du das gerade selbst warst.\n\nDas Gerät sieht danach deinen Bildschirm und die geteilte Zwischenablage, bis du „Alle Geräte abmelden“ wählst.',
+    detail: 'Jemand hat den richtigen Code eingegeben. Klick nur auf „Verbinden“, wenn du das gerade selbst warst.\n\nDas Gerät sieht danach deinen Bildschirm und die geteilte Zwischenablage und kann Stream Deck und Soundboard bedienen, bis du „Alle Geräte abmelden“ wählst.',
     buttons: ['Verbinden', 'Ablehnen'], defaultId: 1, cancelId: 1, noLink: true, signal: AbortSignal.timeout(60000) });
   return response === 0;
 });
+
+// Gibt ein iPhone diesem PC das Internet, hat es im gemeinsamen Netz immer dieselbe Adresse. Safari verrät sie nicht, der PC kennt sie.
+ipcMain.handle('hotspot', () => Object.values(os.networkInterfaces()).flat().some((a) => a.family === 'IPv4' && /^172\.20\.10\./.test(a.address)) ? '172.20.10.1' : '');
+
+// ---- Stream Deck ----
+const TOOL = path.join(DATA, 'hilfe.exe');
+let building;
+// Übersetzt tool.cs einmal je Fassung, dauert unter einer Sekunde.
+function tool(...args) {
+  building ??= (async () => {
+    const src = path.join(__dirname, 'tool.cs');
+    if (fs.existsSync(TOOL) && fs.statSync(TOOL).mtimeMs > fs.statSync(src).mtimeMs) return;
+    await run(path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['-nologo', '-target:winexe', '-optimize', `-out:${TOOL}`, src], { windowsHide: true });
+  })().catch((e) => { building = null; throw e; });
+  return building.then(() => run(TOOL, args.map(String)));
+}
+// Beim ersten Mal stehen die Fertigen da, dazu bekannte Programme, falls sie im Startmenü liegen.
+function firstDeck() {
+  const list = deck.starter(), menus = [process.env.APPDATA, process.env.ProgramData].map((d) => path.join(d, 'Microsoft', 'Windows', 'Start Menu', 'Programs'));
+  const links = menus.flatMap((d) => { try { return fs.readdirSync(d, { recursive: true }).map((f) => path.join(d, f)); } catch { return []; } });
+  for (const [id, name] of [['discord', 'Discord'], ['spotify', 'Spotify'], ['steam', 'Steam'], ['obs', 'OBS Studio']]) {
+    const what = links.find((f) => path.basename(f).toLowerCase().startsWith(name.toLowerCase()) && f.toLowerCase().endsWith('.lnk') && !/uninstall|deinstall/i.test(f));
+    if (what) list.push({ id, name, type: 'open', what });
+  }
+  return list;
+}
+const saveDeck = (list) => fs.writeFileSync(DECK, JSON.stringify(deck.clean(list), null, 1));
+function buttons() {
+  if (!fs.existsSync(DECK)) saveDeck(firstDeck());
+  try { return deck.clean(JSON.parse(fs.readFileSync(DECK, 'utf8'))); } catch { return deck.starter(); }
+}
+async function screenshot() {
+  const d = screen.getPrimaryDisplay(), { width, height } = screen.dipToScreenRect(null, d.bounds);
+  const shot = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } })).find((s) => s.display_id === String(d.id)).thumbnail;
+  const dir = path.join(app.getPath('pictures'), 'Screenshots'), t = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `Zweitbild ${t.slice(0, 10)} ${t.slice(11, 23).replace(/[:.]/g, '-')}.png`), shot.toPNG());
+  await clipboard.writeImage?.(shot);
+  return 'Gespeichert unter Bilder, Screenshots';
+}
+ipcMain.handle('deck', (_e, list) => {
+  if (list) saveDeck(list);
+  return buttons();
+});
+// Gibt einen Hinweis fürs Gerät zurück oder nichts.
+ipcMain.handle('press', async (_e, id) => {
+  const b = buttons().find((x) => x.id === id);
+  if (!b) return 'Diese Taste gibt es nicht mehr';
+  try {
+    if (b.type === 'keys') await tool('keys', ...b.what);
+    else if (b.type === 'ready') {
+      const { keys, twice } = deck.READY[b.what];
+      if (b.what === 'shot') return await screenshot();
+      if (b.what === 'lock') await tool('lock');
+      else if (keys) await tool('keys', ...keys, ...(twice ? keys : []));
+    } else {
+      if (b.type === 'open' && !fs.existsSync(b.what)) return `${b.name} wurde nicht gefunden`;
+      tool('open', b.what).catch((e) => console.error(e.message)); // schaut noch 10 s, dass das Fenster auf dem Hauptbildschirm landet
+    }
+  } catch (e) { console.error(e); return 'Das hat am PC nicht geklappt'; }
+});
+ipcMain.handle('icon', async (_e, id) => {
+  const b = buttons().find((x) => x.id === id && x.type === 'open');
+  if (!b) return '';
+  let file = b.what;
+  try { file = shell.readShortcutLink(file).target || file; } catch { /* keine Verknüpfung */ } // das Programm selbst hat ein größeres Symbol
+  try { return (await app.getFileIcon(file, { size: 'large' })).toDataURL(); } catch { return ''; }
+});
+ipcMain.handle('choose-program', async () => {
+  const { filePaths: [file] } = await dialog.showOpenDialog(win, { title: 'Programm oder Datei für das Stream Deck', defaultPath: path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), properties: ['openFile', 'dontAddToRecent', 'noResolveAliases'] });
+  return file ? { name: path.basename(file).replace(/\.[^.]+$/, ''), what: file } : null;
+});
+
+// ---- Soundboard ----
+const isSound = /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i;
+const sounds = () => fs.readdirSync(SOUNDS).filter((f) => isSound.test(f)).sort((a, b) => a.localeCompare(b, 'de', { numeric: true })).slice(0, 300);
+ipcMain.handle('sounds', () => sounds());
+ipcMain.handle('sound', (_e, name) => {
+  if (!sounds().includes(name) || fs.statSync(path.join(SOUNDS, name)).size > 60e6) throw new Error('Unbekannter Sound');
+  return new Uint8Array(fs.readFileSync(path.join(SOUNDS, name)));
+});
+ipcMain.on('sounds-open', () => shell.openPath(SOUNDS));
 
 // ---- Umleitungsserver ----
 let servers = [], serversUntil = 0, warned = false;
@@ -208,14 +296,14 @@ else {
     session.defaultSession.setDisplayMediaRequestHandler(async (_req, done) => {
       let video;
       for (const end = Date.now() + 5000; !video && Date.now() < end; video || await sleep(200)) { // kurz nach dem Umschalten fehlt der Bildschirm manchmal noch in der Liste
-        const want = String(((mode === 'extend' && virtual()) || screen.getPrimaryDisplay()).id);
+        const want = String((source === 'extend' ? virtual() : screen.getPrimaryDisplay())?.id);
         const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).catch(() => []);
         video = sources.find((s) => s.display_id === want);
       }
       done(video ? { video } : {});
     });
     win = new BrowserWindow({
-      width: 420, height: 720, useContentSize: true, resizable: false, maximizable: false, autoHideMenuBar: true,
+      width: 420, height: 760, useContentSize: true, resizable: false, maximizable: false, autoHideMenuBar: true,
       backgroundColor: '#F3F5FA', title: 'Zweitbild', icon: path.join(__dirname, 'docs', 'icon.ico'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
     });
@@ -224,6 +312,8 @@ else {
     win.on('closed', () => { win = null; });
     await win.loadFile('host.html');
     watchClipboard();
+    let fresh;
+    fs.watch(SOUNDS, () => { clearTimeout(fresh); fresh = setTimeout(() => win?.webContents.send('sounds'), 400); }).on('error', () => {});
     let soon;
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => { clearTimeout(soon); soon = setTimeout(() => win?.webContents.send('screens', screens()), 150); });
   });

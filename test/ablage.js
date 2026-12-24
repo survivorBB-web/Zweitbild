@@ -77,7 +77,7 @@ app.whenReady().then(async () => {
   check('Mehrzeiliges vom Gerät kommt an und nicht als neu kopiert zurück', (await clipboard.readText()).replace(/\r/g, '') === 'Zeile 1\nZeile 2' && await js('items.length') === 4 && !(await host("$('shared').value")).includes('Zeile'));
   await js("$('clear').click()");
   check('Verlauf leeren wirkt auf beiden Seiten', await until(async () => await js('items.length') === 0 && await host('items.length') === 0));
-  await host(`setLive(${was}); $('clip-back').click()`);
+  await host(`setLive(${was}); $('back').click()`);
   await restore();
   console.log(bad ? `${bad} FEHLER` : 'ALLES OK');
   app.exit(bad ? 1 : 0);
